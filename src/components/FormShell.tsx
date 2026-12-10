@@ -127,7 +127,7 @@ export function FormShell({
     <div className="space-y-5">
       {/* === HEADER FORM & ACTIONS (HIDDEN ON PRINT) === */}
       <div className="no-print bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+        <div className="space-y-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
               <span className="font-mono font-semibold text-[#065F46]">{catalog.code}</span>
@@ -141,12 +141,12 @@ export function FormShell({
             <h1 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               {catalog.shortTitle}
             </h1>
-            <p className="mt-1 text-sm text-slate-600 max-w-3xl">
+            <p className="mt-1 text-sm text-slate-600 max-w-3xl leading-relaxed">
               {catalog.description}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {extraToolbarActions}
             <button
               type="button"

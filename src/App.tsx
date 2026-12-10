@@ -1,19 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  BarChart3,
-  BookOpen,
-  ClipboardCheck,
-  FolderArchive,
-  GraduationCap,
-  LayoutDashboard,
-  Lock,
-  Menu,
-  Settings,
-  X,
-} from 'lucide-react';
+import { Lock, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { ArchiveView } from './components/ArchiveView';
 import { AuthGate } from './components/AuthGate';
-import { BrandLogo } from './components/BrandLogo';
 import { DashboardView } from './components/DashboardView';
 import { ChecklistSupervisionForm } from './components/forms/ChecklistSupervisionForm';
 import { Form0401 } from './components/forms/Form0401';
@@ -27,7 +15,8 @@ import { Form0414 } from './components/forms/Form0414';
 import { Form0415 } from './components/forms/Form0415';
 import { Form0416 } from './components/forms/Form0416';
 import { SettingsView } from './components/SettingsView';
-import { CHECKLIST_FORM_CONFIGS, FORM_BY_CODE, FORMS_CATALOG } from './config/formsCatalog';
+import { SidebarNav } from './components/SidebarNav';
+import { CHECKLIST_FORM_CONFIGS, FORM_BY_CODE } from './config/formsCatalog';
 import { SAMPLE_SURVEY_RESPONSES } from './data/sampleData';
 import { AuthSource } from './services/authClient';
 import {
@@ -41,7 +30,6 @@ import {
 import {
   AppSettings,
   ArchiveRecord,
-  FormCategory,
   FormCode,
   IPAAnalysisSummary,
   NavView,
@@ -50,16 +38,7 @@ import {
   SurveySyncStatus,
 } from './types/sipm';
 
-const SIDEBAR_GROUPS: {
-  category: FormCategory;
-  subtitle?: string;
-  icon: typeof BookOpen;
-}[] = [
-  { category: 'Akademik & Potensi Santri', icon: BookOpen },
-  { category: 'Supervisi & Pemantauan', icon: ClipboardCheck },
-  { category: 'Penilaian Akhir Tahun', subtitle: 'Rev A/1 · Juli 2025', icon: GraduationCap },
-  { category: 'Persepsi Pelanggan & Kuadran IPA', icon: BarChart3 },
-];
+const SIDEBAR_COLLAPSED_KEY = 'sipm_qa_sidebar_collapsed_v1';
 
 export default function App() {
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -67,6 +46,25 @@ export default function App() {
 
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [localArchive, setLocalArchive] = useState<ArchiveRecord[]>(() => loadLocalArchive());
@@ -405,157 +403,22 @@ export default function App() {
       )}
 
       {/* === LEFT SIDEBAR NAVIGATION === */}
-      <aside
-        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-[280px] shrink-0 bg-white border-r border-[#E2E8F0] flex flex-col transition-transform duration-200 ease-out ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
-      >
-        {/* Institutional Identity Header */}
-        <div className="px-4 py-4 border-b border-slate-100 flex items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleNavigate('dashboard')}
-            className="flex items-center gap-3 text-left min-w-0 cursor-pointer"
-          >
-            <BrandLogo src={settings.logoUrl} className="h-10 w-10 object-contain shrink-0" />
-            <div className="min-w-0">
-              <div className="text-sm font-bold tracking-tight text-slate-900 truncate">
-                SIPM-QA Al-Andalus
-              </div>
-              <div className="text-[11px] text-slate-500 truncate">
-                Pengawasan &amp; Pengendalian Mutu
-              </div>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 text-slate-500 hover:text-slate-800 rounded-md cursor-pointer"
-            aria-label="Tutup navigasi"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Scrollable Nav Items */}
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
-          {/* 1. Dashboard Utama */}
-          <div>
-            <button
-              type="button"
-              onClick={() => handleNavigate('dashboard')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                activeView === 'dashboard'
-                  ? 'bg-[#065F46] text-white'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4 shrink-0" />
-              <span>Dashboard Utama</span>
-            </button>
-          </div>
-
-          {/* 2–5. 4 Kelompok PDM (16 Forms) */}
-          {SIDEBAR_GROUPS.map((group) => {
-            const Icon = group.icon;
-            const items = FORMS_CATALOG.filter((f) => f.category === group.category);
-            return (
-              <div key={group.category}>
-                <div className="px-3 mb-1.5 flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-                    <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                    <span className="truncate">{group.category}</span>
-                  </div>
-                </div>
-                {group.subtitle && (
-                  <div className="px-3 mb-1.5 text-[10px] font-medium text-[#1E3A8A]">
-                    {group.subtitle}
-                  </div>
-                )}
-                <ul className="space-y-0.5">
-                  {items.map((form) => {
-                    const active = activeView === form.code;
-                    const shortCode = form.code.replace('AIS-FRM-QLA.', '');
-                    return (
-                      <li key={form.code}>
-                        <button
-                          type="button"
-                          onClick={() => handleNavigate(form.code)}
-                          className={`w-full text-left flex items-start gap-2 px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#065F46] text-white font-semibold'
-                              : 'text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          <span
-                            className={`font-mono text-[11px] shrink-0 mt-0.5 tabular-nums ${
-                              active ? 'text-emerald-200' : 'text-slate-400'
-                            }`}
-                          >
-                            {shortCode}
-                          </span>
-                          <span className="leading-snug line-clamp-2">{form.shortTitle}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-
-          {/* 6–7. Arsip & Pengaturan */}
-          <div className="pt-3 border-t border-slate-100 space-y-1">
-            <button
-              type="button"
-              onClick={() => handleNavigate('archive')}
-              className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                activeView === 'archive'
-                  ? 'bg-[#1E3A8A] text-white'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <FolderArchive className="w-4 h-4 shrink-0" />
-                <span>Arsip &amp; Riwayat Dokumen</span>
-              </span>
-              {mergedArchive.length > 0 && (
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    activeView === 'archive' ? 'text-blue-200' : 'text-slate-400'
-                  }`}
-                >
-                  {mergedArchive.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleNavigate('settings')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                activeView === 'settings'
-                  ? 'bg-[#1E3A8A] text-white'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Settings className="w-4 h-4 shrink-0" />
-              <span>Pengaturan Backend</span>
-            </button>
-          </div>
-        </nav>
-
-        {/* Quiet Footer */}
-        <div className="px-4 py-3 border-t border-slate-100 text-[11px] text-slate-400">
-          Pesantren Islam Internasional Al-Andalus
-        </div>
-      </aside>
+      <SidebarNav
+        activeView={activeView}
+        logoUrl={settings.logoUrl}
+        archiveCount={mergedArchive.length}
+        mobileOpen={sidebarOpen}
+        collapsed={sidebarCollapsed}
+        onCloseMobile={() => setSidebarOpen(false)}
+        onToggleCollapse={handleToggleSidebarCollapse}
+        onNavigate={handleNavigate}
+      />
 
       {/* === MAIN VIEWPORT === */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Contextual Top Bar */}
         <header className="no-print sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-xs border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -563,6 +426,19 @@ export default function App() {
               aria-label="Buka menu navigasi"
             >
               <Menu className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSidebarCollapse}
+              className="hidden lg:inline-flex p-1.5 -ml-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </button>
             <div className="text-xs font-medium text-slate-500 truncate">
               <span className="text-slate-900 font-semibold">SIPM-QA</span>
