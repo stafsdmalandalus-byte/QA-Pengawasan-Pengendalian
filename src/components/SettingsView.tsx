@@ -1,0 +1,770 @@
+import { useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Loader2,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Upload,
+  Wifi,
+} from 'lucide-react';
+import { DEFAULT_LOGO_URL } from '../config/formsCatalog';
+import { fetchLiveSubmissions, fetchLiveSurveyData } from '../services/gasApi';
+import { AppSettings } from '../types/sipm';
+import { BrandLogo } from './BrandLogo';
+
+interface SettingsViewProps {
+  settings: AppSettings;
+  onSaveSettings: (next: AppSettings) => void;
+  authToken: string | null;
+  authSource: 'env' | 'claimed';
+}
+
+interface DiagnosticsResult {
+  ok: boolean;
+  submissionsSummary: string;
+  surveySummary: string;
+  detectedFormat?: string;
+  keyPreview?: string[];
+  rawJsonSnippet?: string;
+  errorDetail?: string;
+}
+
+const FULL_GAS_CODE_GS = `// === KODE LENGKAP BACKEND GOOGLE APPS SCRIPT (Code.gs) ===
+// Tempelkan seluruh kode ini ke Extensions > Apps Script di Google Sheets Anda,
+// lalu Deploy > Manage deployments > Edit > New version (Who has access: Anyone).
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getSurveySheet_(ss) {
+  // Prioritaskan nama tab bawaan Google Forms "Form Responses 1"
+  var candidates = ['Form Responses 1', 'Form_Responses', 'Form Responses', 'Survey_Data'];
+  for (var i = 0; i < candidates.length; i++) {
+    var sh = ss.getSheetByName(candidates[i]);
+    if (sh) return sh;
+  }
+  var all = ss.getSheets();
+  for (var j = 0; j < all.length; j++) {
+    if (all[j].getName() !== 'DB_Submissions') return all[j];
+  }
+  return null;
+}
+
+function getOrCreateSubmissionsSheet_(ss) {
+  var sh = ss.getSheetByName('DB_Submissions');
+  if (!sh) {
+    sh = ss.insertSheet('DB_Submissions');
+    sh.appendRow(['id', 'timestamp', 'formCode', 'formTitle', 'periode', 'ringkasan', 'docUrl', 'docName', 'payloadJson']);
+  }
+  return sh;
+}
+
+function doGet(e) {
+  try {
+    var params = (e && e.parameter) || {};
+    var action = params.action || 'getSurveyData';
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (action === 'getSurveyData') {
+      var sh = getSurveySheet_(ss);
+      if (!sh) {
+        return jsonOut_({ status: 'success', sheetName: null, data: [] });
+      }
+      var values = sh.getDataRange().getValues();
+      if (values.length < 2) {
+        return jsonOut_({ status: 'success', sheetName: sh.getName(), data: [] });
+      }
+      var headers = values[0];
+      var hubunganFilter = String(params.hubungan || 'ALL').toLowerCase();
+      var rows = [];
+
+      for (var r = 1; r < values.length; r++) {
+        var rowArr = values[r];
+        var hasContent = rowArr.some(function(cell) {
+          return cell !== '' && cell !== null && cell !== undefined;
+        });
+        if (!hasContent) continue;
+
+        var obj = { id: 'row-' + (r + 1) };
+        for (var c = 0; c < headers.length; c++) {
+          var key = String(headers[c] || ('col_' + c)).trim();
+          var uniqueKey = obj[key] === undefined ? key : key + '__col' + c;
+          obj[uniqueKey] = rowArr[c];
+        }
+
+        if (hubunganFilter !== 'all' && hubunganFilter !== '') {
+          var hubVal = String(obj['Hubungan dengan Pesantren'] || obj.hubungan || obj.Hubungan || '').toLowerCase();
+          if (hubVal.indexOf(hubunganFilter) === -1) continue;
+        }
+        rows.push(obj);
+      }
+
+      return jsonOut_({
+        status: 'success',
+        sheetName: sh.getName(),
+        totalResponden: rows.length,
+        data: rows
+      });
+    }
+
+    if (action === 'getSubmissions') {
+      var subSh = getOrCreateSubmissionsSheet_(ss);
+      var subValues = subSh.getDataRange().getValues();
+      if (subValues.length < 2) {
+        return jsonOut_({ status: 'success', data: [] });
+      }
+      var subHeaders = subValues[0];
+      var subRows = [];
+      for (var sr = 1; sr < subValues.length; sr++) {
+        var subRowArr = subValues[sr];
+        var subObj = {};
+        for (var sc = 0; sc < subHeaders.length; sc++) {
+          subObj[String(subHeaders[sc]).trim()] = subRowArr[sc];
+        }
+        subRows.push(subObj);
+      }
+      return jsonOut_({ status: 'success', data: subRows });
+    }
+
+    return jsonOut_({ status: 'error', message: 'Action tidak dikenal: ' + action });
+  } catch (err) {
+    return jsonOut_({ status: 'error', message: String(err) });
+  }
+}
+
+function doPost(e) {
+  try {
+    var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var action = payload.action || 'saveForm';
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var subSh = getOrCreateSubmissionsSheet_(ss);
+    var nowIso = new Date().toISOString();
+    var id = 'sub-' + Date.now();
+
+    if (action === 'saveForm') {
+      subSh.appendRow([
+        id,
+        nowIso,
+        payload.formCode || '',
+        payload.formTitle || '',
+        payload.periode || '-',
+        payload.ringkasan || '-',
+        '',
+        '',
+        JSON.stringify(payload.data || {})
+      ]);
+      return jsonOut_({ status: 'success', data: { id: id } });
+    }
+
+    if (action === 'exportToGoogleDoc') {
+      var docName = (payload.formCode || 'SIPM') + '_' + (payload.fileNameSuffix || Date.now());
+      var doc = DocumentApp.create(docName);
+      var body = doc.getBody();
+      body.appendParagraph('PESANTREN ISLAM INTERNASIONAL AL-ANDALUS').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+      body.appendParagraph((payload.formCode || '') + ' — ' + (payload.formTitle || ''));
+      body.appendParagraph('Revisi: ' + (payload.revisi || '') + ' | Tanggal Terbit: ' + (payload.tanggalTerbit || ''));
+      body.appendHorizontalRule();
+
+      (payload.metaFields || []).forEach(function(m) {
+        body.appendParagraph(m.label + ': ' + m.value);
+      });
+
+      (payload.sections || []).forEach(function(sec) {
+        if (sec.title) body.appendParagraph(sec.title).setHeading(DocumentApp.ParagraphHeading.HEADING3);
+        if (sec.type === 'table' && sec.headers && sec.rows) {
+          var tableData = [sec.headers].concat(sec.rows);
+          if (sec.footerRow) tableData.push(sec.footerRow);
+          body.appendTable(tableData);
+        } else if (sec.content) {
+          body.appendParagraph(sec.content);
+        }
+      });
+
+      if (payload.summaryLines && payload.summaryLines.length) {
+        body.appendParagraph('Ringkasan').setHeading(DocumentApp.ParagraphHeading.HEADING3);
+        payload.summaryLines.forEach(function(line) { body.appendParagraph(line); });
+      }
+
+      if (payload.signatures && payload.signatures.length) {
+        var sigRow = payload.signatures.map(function(s) {
+          return (s.dateLocation ? s.dateLocation + '\\n' : '') + (s.roleLabel || '') + '\\n' + (s.position || '') + '\\n\\n\\n' + (s.name || '....................');
+        });
+        body.appendTable([sigRow]);
+      }
+
+      doc.saveAndClose();
+      var docUrl = doc.getUrl();
+      subSh.appendRow([
+        id,
+        nowIso,
+        payload.formCode || '',
+        payload.formTitle || '',
+        payload.periode || '-',
+        payload.ringkasan || '-',
+        docUrl,
+        docName,
+        ''
+      ]);
+      return jsonOut_({ status: 'success', data: { docUrl: docUrl, docName: docName } });
+    }
+
+    return jsonOut_({ status: 'error', message: 'Action POST tidak dikenal: ' + action });
+  } catch (err) {
+    return jsonOut_({ status: 'error', message: String(err) });
+  }
+}`;
+
+export function SettingsView({
+  settings,
+  onSaveSettings,
+  authToken,
+  authSource,
+}: SettingsViewProps) {
+  const [gasUrl, setGasUrl] = useState(settings.gasUrl);
+  const [totalSantriAktif, setTotalSantriAktif] = useState(settings.totalSantriAktif);
+  const [logoUrl, setLogoUrl] = useState(settings.logoUrl);
+  const [tahunPelajaranDefault, setTahunPelajaranDefault] = useState(settings.tahunPelajaranDefault);
+
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsResult | null>(null);
+  const [copiedSnippet, setCopiedSnippet] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwStatus, setPwStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null
+  );
+
+  const handleChangePassword = async () => {
+    setPwStatus(null);
+    if (!currentPassword || newPassword.length < 6) {
+      setPwStatus({
+        type: 'error',
+        message: 'Isi password saat ini dan password baru minimal 6 karakter.',
+      });
+      return;
+    }
+    if (!authToken) {
+      setPwStatus({ type: 'error', message: 'Sesi login tidak ditemukan.' });
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = (await res.json()) as { status: string; message?: string };
+      if (!res.ok || json.status !== 'success') {
+        setPwStatus({
+          type: 'error',
+          message: json.message || 'Gagal memperbarui password.',
+        });
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwStatus({
+        type: 'success',
+        message: 'Password akses portal berhasil diperbarui.',
+      });
+    } catch {
+      setPwStatus({ type: 'error', message: 'Gagal menghubungi server.' });
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  const targetMin30 = Math.ceil((Number(totalSantriAktif) || 0) * 0.3);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSaveSettings({
+      ...settings,
+      gasUrl: gasUrl.trim(),
+      totalSantriAktif: Math.max(1, Number(totalSantriAktif) || 450),
+      logoUrl: logoUrl.trim() || DEFAULT_LOGO_URL,
+      tahunPelajaranDefault: tahunPelajaranDefault.trim() || '2026/2027',
+    });
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 4500);
+  };
+
+  const handleUploadLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setDiagnostics({
+        ok: false,
+        submissionsSummary: '-',
+        surveySummary: '-',
+        errorDetail: 'Ukuran file logo terlalu besar (maksimal 1 MB).',
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setLogoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleTestConnection = async () => {
+    setDiagnostics(null);
+    const cleanUrl = gasUrl.trim();
+    if (!cleanUrl) {
+      setDiagnostics({
+        ok: false,
+        submissionsSummary: '-',
+        surveySummary: '-',
+        errorDetail: 'Masukkan URL Web App Google Apps Script (/exec) terlebih dahulu.',
+      });
+      return;
+    }
+    setTesting(true);
+    try {
+      const [subRes, srvRes] = await Promise.allSettled([
+        fetchLiveSubmissions(cleanUrl),
+        fetchLiveSurveyData(cleanUrl, 'ALL'),
+      ]);
+
+      const submissionsSummary =
+        subRes.status === 'fulfilled'
+          ? `${subRes.value.length} catatan arsip terbaca`
+          : `Error: ${subRes.reason instanceof Error ? subRes.reason.message : 'Gagal'}`;
+
+      let surveySummary = '';
+      let detectedFormat = '';
+      let keyPreview: string[] = [];
+      let rawJsonSnippet = '';
+      let surveyOk = false;
+
+      if (srvRes.status === 'fulfilled') {
+        surveyOk = true;
+        const r = srvRes.value;
+        detectedFormat = r.detectedFormat;
+        keyPreview = r.rawKeyPreview;
+        rawJsonSnippet = r.rawJsonSnippet;
+        if (r.detectedFormat === 'raw-rows') {
+          surveySummary = `${r.responses.length} responden mentah terbaca`;
+        } else if (r.detectedFormat === 'precomputed-summary' && r.precomputedAnalysis) {
+          surveySummary = `Ringkasan teragregasi (${r.precomputedAnalysis.totalResponden} responden, 16 item)`;
+        } else {
+          surveySummary = '0 responden terbaca (GAS mengembalikan data kosong)';
+        }
+      } else {
+        surveySummary = `Error: ${srvRes.reason instanceof Error ? srvRes.reason.message : 'Gagal'}`;
+      }
+
+      setDiagnostics({
+        ok: subRes.status === 'fulfilled' && surveyOk,
+        submissionsSummary,
+        surveySummary,
+        detectedFormat,
+        keyPreview,
+        rawJsonSnippet,
+      });
+    } catch (err) {
+      setDiagnostics({
+        ok: false,
+        submissionsSummary: '-',
+        surveySummary: '-',
+        errorDetail: err instanceof Error ? err.message : 'Koneksi ke endpoint GAS gagal.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleCopySnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(FULL_GAS_CODE_GS);
+      setCopiedSnippet(true);
+      window.setTimeout(() => setCopiedSnippet(false), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const hasUnsavedGasUrl = gasUrl.trim() !== settings.gasUrl.trim();
+  const surveyPreviewUrl = gasUrl.trim()
+    ? `${gasUrl.trim()}${gasUrl.trim().includes('?') ? '&' : '?'}action=getSurveyData&hubungan=ALL`
+    : '';
+
+  return (
+    <form onSubmit={handleSave} className="space-y-5 max-w-4xl">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <div className="text-xs font-medium text-slate-500">
+            Konfigurasi Sistem · Penyimpanan Lokal (localStorage)
+          </div>
+          <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Pengaturan Backend &amp; Parameter PDM
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Atur URL Web App Google Apps Script, jumlah total santri aktif untuk syarat sampel 30% PDM, serta logo kop dokumen resmi.
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Save className="w-4 h-4" />
+          <span>Simpan Pengaturan</span>
+        </button>
+      </div>
+
+      {savedNotice && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 text-sm font-medium">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>
+            Pengaturan disimpan. Aplikasi langsung menarik data asli terbaru dari Google Apps Script untuk Dashboard &amp; Form 04.16.
+          </span>
+        </div>
+      )}
+
+      {/* Koneksi Google Apps Script */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Koneksi Google Apps Script (Bebas CORS)</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Semua request POST dikirim dengan header <code className="font-mono bg-slate-100 px-1 py-0.5 rounded">Content-Type: text/plain;charset=utf-8</code> agar tidak terkena preflight CORS error di browser.
+          </p>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            URL Web App Google Apps Script (berakhiran <code className="font-mono">/exec</code>)
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="url"
+              value={gasUrl}
+              onChange={(e) => setGasUrl(e.target.value)}
+              placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              className="flex-1 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46]"
+            />
+            <button
+              type="button"
+              onClick={handleTestConnection}
+              disabled={testing}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E3A8A] bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5" />}
+              <span>Uji Koneksi &amp; Inspeksi JSON</span>
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Simpan &amp; Sinkronkan</span>
+            </button>
+          </div>
+          {hasUnsavedGasUrl && (
+            <p className="mt-1.5 text-xs font-semibold text-amber-700">
+              URL berubah dan belum disimpan — klik &ldquo;Simpan &amp; Sinkronkan&rdquo; agar Dashboard &amp; Form 04.16 menarik data dari URL ini.
+            </p>
+          )}
+          {surveyPreviewUrl && (
+            <div className="mt-1.5 text-[11px] text-slate-500">
+              Cek langsung di tab browser:{' '}
+              <a
+                href={surveyPreviewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="font-mono text-[#1E3A8A] hover:underline break-all"
+              >
+                {surveyPreviewUrl}
+              </a>
+            </div>
+          )}
+        </div>
+
+        {diagnostics && (
+          <div
+            className={`p-4 rounded-lg text-xs border space-y-2.5 ${
+              diagnostics.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                : 'bg-red-50 border-red-200 text-red-950'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-bold">
+              {diagnostics.ok ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#065F46]" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-700" />
+              )}
+              <span>
+                {diagnostics.errorDetail
+                  ? diagnostics.errorDetail
+                  : diagnostics.ok
+                    ? 'Diagnostik Endpoint Google Apps Script Berhasil'
+                    : 'Sebagian Endpoint Mengembalikan Error'}
+              </span>
+            </div>
+
+            {!diagnostics.errorDetail && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div className="bg-white/80 rounded-md p-2.5 border border-black/5">
+                  <div className="text-[11px] font-semibold text-slate-500">getSubmissions</div>
+                  <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                    {diagnostics.submissionsSummary}
+                  </div>
+                </div>
+                <div className="bg-white/80 rounded-md p-2.5 border border-black/5">
+                  <div className="text-[11px] font-semibold text-slate-500">
+                    getSurveyData {diagnostics.detectedFormat ? `(${diagnostics.detectedFormat})` : ''}
+                  </div>
+                  <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                    {diagnostics.surveySummary}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {diagnostics.keyPreview && diagnostics.keyPreview.length > 0 && (
+              <div className="pt-1 text-[11px]">
+                <span className="font-semibold">Kolom / Kunci JSON Terdeteksi: </span>
+                <span className="font-mono">{diagnostics.keyPreview.join(', ')}</span>
+              </div>
+            )}
+
+            {diagnostics.rawJsonSnippet && (
+              <details className="bg-white/90 rounded-md p-2.5 border border-black/10" open={diagnostics.detectedFormat === 'empty'}>
+                <summary className="cursor-pointer font-semibold text-slate-800">
+                  Respons JSON Mentah dari GAS (getSurveyData)
+                </summary>
+                <pre className="mt-2 text-[11px] font-mono overflow-x-auto text-slate-800 whitespace-pre-wrap">
+                  {diagnostics.rawJsonSnippet}
+                </pre>
+              </details>
+            )}
+          </div>
+        )}
+
+        <details
+          className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-700"
+          open={diagnostics?.detectedFormat === 'empty' || diagnostics?.ok === false}
+        >
+          <summary className="font-bold text-slate-900 cursor-pointer">
+            Kode Lengkap Code.gs Siap Pakai (Mendukung Tab &ldquo;Form Responses 1&rdquo; &amp; &ldquo;Form_Responses&rdquo;)
+          </summary>
+          <p className="mt-2 text-slate-600 leading-relaxed">
+            Jika hasil uji menunjukkan <strong>0 responden</strong>, penyebabnya adalah Google Sheets Anda memakai nama tab <code className="font-mono font-semibold">Form Responses 1</code> sedangkan nama tabelnya <code className="font-mono font-semibold">Form_Responses</code> (skrip GAS yang hanya mencari <code className="font-mono">Form_Responses</code> akan mendapat sheet kosong). Salin kode lengkap di bawah ke <strong>Extensions → Apps Script</strong>, simpan, lalu pilih <strong>Deploy → Manage deployments → Edit → New version</strong>.
+          </p>
+          <div className="mt-2.5 relative">
+            <pre className="p-3 rounded-md bg-slate-900 text-slate-100 font-mono text-[11px] overflow-x-auto max-h-80">
+              {FULL_GAS_CODE_GS}
+            </pre>
+            <button
+              type="button"
+              onClick={handleCopySnippet}
+              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 hover:bg-slate-100 rounded-md cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{copiedSnippet ? 'Kode Lengkap Tersalin!' : 'Salin Kode Lengkap Code.gs'}</span>
+            </button>
+          </div>
+        </details>
+
+        <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+            <div className="font-bold text-slate-800 mb-1">Endpoint GET yang digunakan</div>
+            <ul className="space-y-1 font-mono text-[11px]">
+              <li>?action=getSurveyData&amp;hubungan=ALL</li>
+              <li>?action=getSubmissions</li>
+            </ul>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+            <div className="font-bold text-slate-800 mb-1">Endpoint POST (text/plain JSON)</div>
+            <ul className="space-y-1 font-mono text-[11px]">
+              <li>action: &quot;saveForm&quot;</li>
+              <li>action: &quot;exportToGoogleDoc&quot; → {'{ docUrl, docName }'}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {/* Parameter PDM: Jumlah Santri Aktif */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+        <h2 className="text-base font-bold text-slate-900">Parameter Standar PDM (Sampel 30% &amp; Periode)</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Jumlah Total Santri Aktif (Putra + Putri)
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={totalSantriAktif}
+              onChange={(e) => setTotalSantriAktif(Math.max(1, Number(e.target.value) || 0))}
+              className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+            />
+            <p className="mt-1.5 text-xs text-slate-500">
+              Target sampel minimal 30% sesuai PDM Rev-01:{' '}
+              <span className="font-mono font-bold text-[#065F46] tabular-nums">
+                {targetMin30} responden
+              </span>
+            </p>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Tahun Pelajaran Default
+            </label>
+            <input
+              type="text"
+              value={tahunPelajaranDefault}
+              onChange={(e) => setTahunPelajaranDefault(e.target.value)}
+              placeholder="2026/2027"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Logo Institusi */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Logo Institusi (Sidebar &amp; Kop 16 Dokumen)</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Gunakan URL langsung logo Al-Andalus atau unggah file gambar lokal (PNG/JPG).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLogoUrl(DEFAULT_LOGO_URL)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Logo Default</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+          <div className="w-24 h-24 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-2 shrink-0">
+            <BrandLogo src={logoUrl} className="w-20 h-20 object-contain" />
+          </div>
+          <div className="flex-1 w-full space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">URL Gambar Logo</label>
+              <input
+                type="text"
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+              />
+            </div>
+            <div>
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Unggah Logo Lokal (PNG / JPG)</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleUploadLogo}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Keamanan & Password Akses Portal */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2 rounded-lg bg-emerald-50 text-[#065F46] shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Keamanan &amp; Password Akses Portal
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {authSource === 'env'
+                ? 'Password akses dikelola secara terpusat melalui Secret Server (SIPM_ACCESS_PASSWORD).'
+                : 'Password diverifikasi di sisi server (hash scrypt). Anda dapat mengganti password akses kapan saja.'}
+            </p>
+          </div>
+        </div>
+
+        {authSource === 'env' ? (
+          <div className="p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900">
+            Password saat ini berasal dari konfigurasi variabel lingkungan <code className="font-mono font-semibold">SIPM_ACCESS_PASSWORD</code>. Untuk menggantinya, perbarui nilai Secret di pengaturan hosting Anda.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {pwStatus && (
+              <div
+                className={`p-3 rounded-lg text-xs font-medium border ${
+                  pwStatus.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-red-50 border-red-200 text-red-900'
+                }`}
+              >
+                {pwStatus.message}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Password Saat Ini
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Masukkan password saat ini..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Password Baru (Min. 6 Karakter)
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Masukkan password baru..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+                />
+              </div>
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={() => void handleChangePassword()}
+                disabled={pwSaving}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {pwSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                <span>Perbarui Password Akses</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </form>
+  );
+}

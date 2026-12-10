@@ -1,0 +1,6 @@
+{
+  "name": "SIPM-QA Al-Andalus",
+  "description": "Sistem Pengawasan & Pengendalian Mutu — Pesantren Islam Internasional Al-Andalus (PDM Rev-01, Jan 2025)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
