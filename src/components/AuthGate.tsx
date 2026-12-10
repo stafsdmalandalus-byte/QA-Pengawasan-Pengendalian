@@ -1,24 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import {
+  authenticatePortal,
+  AuthMode,
+  AuthSource,
+  checkAuthEnvironment,
+} from '../services/authClient';
 import { BrandLogo } from './BrandLogo';
 
 interface AuthGateProps {
   logoUrl: string;
-  onAuthenticated: (token: string, source: 'env' | 'claimed') => void;
-}
-
-interface AuthStatusResponse {
-  status: 'success' | 'error';
-  data?: {
-    configured: boolean;
-    source: 'env' | 'claimed' | 'unconfigured';
-    authenticated: boolean;
-  };
-  message?: string;
+  onAuthenticated: (token: string, source: AuthSource) => void;
 }
 
 export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
   const [checking, setChecking] = useState(true);
+  const [authMode, setAuthMode] = useState<AuthMode>('server');
   const [configured, setConfigured] = useState(true);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -28,24 +25,15 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
 
   useEffect(() => {
     let cancelled = false;
-    async function checkStatus() {
-      try {
-        const res = await fetch('/api/auth/status');
-        const json = (await res.json()) as AuthStatusResponse;
-        if (!cancelled && json.status === 'success' && json.data) {
-          setConfigured(json.data.configured);
-        }
-      } catch {
-        if (!cancelled) {
-          setError('Tidak dapat terhubung ke server autentikasi.');
-        }
-      } finally {
-        if (!cancelled) {
-          setChecking(false);
-        }
+    async function init() {
+      const env = await checkAuthEnvironment();
+      if (!cancelled) {
+        setAuthMode(env.mode);
+        setConfigured(env.configured);
+        setChecking(false);
       }
     }
-    void checkStatus();
+    void init();
     return () => {
       cancelled = true;
     };
@@ -55,7 +43,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
     e.preventDefault();
     setError(null);
 
-    if (!configured) {
+    if (authMode === 'server' && !configured) {
       if (password.length < 6) {
         setError('Password minimal terdiri dari 6 karakter.');
         return;
@@ -71,28 +59,16 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
 
     setSubmitting(true);
     try {
-      const endpoint = configured ? '/api/auth/login' : '/api/auth/setup';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      const json = (await res.json()) as {
-        status: 'success' | 'error';
-        message?: string;
-        data?: { token: string; source: 'env' | 'claimed' };
-      };
-
-      if (!res.ok || json.status !== 'success' || !json.data?.token) {
-        setError(json.message || 'Autentikasi gagal. Periksa kembali password Anda.');
-        return;
-      }
-
+      const result = await authenticatePortal(authMode, configured, password);
       setPassword('');
       setConfirmPassword('');
-      onAuthenticated(json.data.token, json.data.source);
-    } catch {
-      setError('Gagal menghubungi server autentikasi. Coba beberapa saat lagi.');
+      onAuthenticated(result.token, result.source);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Autentikasi gagal. Periksa kembali password Anda.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -170,7 +146,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
               </div>
             </div>
 
-            {!configured && (
+            {authMode === 'server' && !configured && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Konfirmasi Password Baru

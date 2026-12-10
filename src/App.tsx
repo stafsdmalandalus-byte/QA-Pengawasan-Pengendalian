@@ -29,6 +29,7 @@ import { Form0416 } from './components/forms/Form0416';
 import { SettingsView } from './components/SettingsView';
 import { CHECKLIST_FORM_CONFIGS, FORM_BY_CODE, FORMS_CATALOG } from './config/formsCatalog';
 import { SAMPLE_SURVEY_RESPONSES } from './data/sampleData';
+import { AuthSource } from './services/authClient';
 import {
   fetchLiveSubmissions,
   fetchLiveSurveyData,
@@ -62,7 +63,7 @@ const SIDEBAR_GROUPS: {
 
 export default function App() {
   const [authToken, setAuthToken] = useState<string | null>(null);
-  const [authSource, setAuthSource] = useState<'env' | 'claimed'>('claimed');
+  const [authSource, setAuthSource] = useState<AuthSource>('claimed');
 
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -161,13 +162,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken]);
 
-  const handleAuthenticated = (token: string, source: 'env' | 'claimed') => {
+  const handleAuthenticated = (token: string, source: AuthSource) => {
     setAuthSource(source);
     setAuthToken(token);
   };
 
   const handleLockSession = () => {
     const token = authToken;
+    const source = authSource;
     setAuthToken(null);
     setSurveyData([]);
     setPrecomputedAnalysis(null);
@@ -176,7 +178,7 @@ export default function App() {
     setRawKeyPreview([]);
     setRawJsonSnippet('');
     setActiveView('dashboard');
-    if (token) {
+    if (token && source !== 'static') {
       void fetch('/api/auth/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

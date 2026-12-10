@@ -12,6 +12,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { DEFAULT_LOGO_URL } from '../config/formsCatalog';
+import { AuthSource, changePortalPassword } from '../services/authClient';
 import { fetchLiveSubmissions, fetchLiveSurveyData } from '../services/gasApi';
 import { AppSettings } from '../types/sipm';
 import { BrandLogo } from './BrandLogo';
@@ -20,7 +21,7 @@ interface SettingsViewProps {
   settings: AppSettings;
   onSaveSettings: (next: AppSettings) => void;
   authToken: string | null;
-  authSource: 'env' | 'claimed';
+  authSource: AuthSource;
 }
 
 interface DiagnosticsResult {
@@ -253,36 +254,20 @@ export function SettingsView({
       });
       return;
     }
-    if (!authToken) {
-      setPwStatus({ type: 'error', message: 'Sesi login tidak ditemukan.' });
-      return;
-    }
     setPwSaving(true);
     try {
-      const res = await fetch('/api/auth/change-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const json = (await res.json()) as { status: string; message?: string };
-      if (!res.ok || json.status !== 'success') {
-        setPwStatus({
-          type: 'error',
-          message: json.message || 'Gagal memperbarui password.',
-        });
-        return;
-      }
+      await changePortalPassword(authSource, authToken, currentPassword, newPassword);
       setCurrentPassword('');
       setNewPassword('');
       setPwStatus({
         type: 'success',
         message: 'Password akses portal berhasil diperbarui.',
       });
-    } catch {
-      setPwStatus({ type: 'error', message: 'Gagal menghubungi server.' });
+    } catch (err) {
+      setPwStatus({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Gagal memperbarui password.',
+      });
     } finally {
       setPwSaving(false);
     }

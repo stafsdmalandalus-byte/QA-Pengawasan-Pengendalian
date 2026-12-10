@@ -42,10 +42,13 @@ function getEnvPasscode(): string {
   return process.env.SIPM_ACCESS_PASSWORD?.trim() || '';
 }
 
-function loadClaimedRecord(): ClaimedAuthRecord | null {
+let memoryClaimedRecord: ClaimedAuthRecord | null = null;
+const TMP_AUTH_STORE_PATH = '/tmp/.sipm-auth.json';
+
+function readRecordFromPath(filePath: string): ClaimedAuthRecord | null {
   try {
-    if (!fs.existsSync(AUTH_STORE_PATH)) return null;
-    const raw = fs.readFileSync(AUTH_STORE_PATH, 'utf8');
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw) as Partial<ClaimedAuthRecord>;
     if (
       typeof parsed.salt === 'string' &&
@@ -65,11 +68,38 @@ function loadClaimedRecord(): ClaimedAuthRecord | null {
   }
 }
 
+function loadClaimedRecord(): ClaimedAuthRecord | null {
+  if (memoryClaimedRecord) return memoryClaimedRecord;
+  const fromWorkspace = readRecordFromPath(AUTH_STORE_PATH);
+  if (fromWorkspace) {
+    memoryClaimedRecord = fromWorkspace;
+    return fromWorkspace;
+  }
+  const fromTmp = readRecordFromPath(TMP_AUTH_STORE_PATH);
+  if (fromTmp) {
+    memoryClaimedRecord = fromTmp;
+    return fromTmp;
+  }
+  return null;
+}
+
 function saveClaimedRecord(record: ClaimedAuthRecord): void {
-  fs.writeFileSync(AUTH_STORE_PATH, JSON.stringify(record, null, 2), {
-    encoding: 'utf8',
-    mode: 0o600,
-  });
+  memoryClaimedRecord = record;
+  try {
+    fs.writeFileSync(AUTH_STORE_PATH, JSON.stringify(record, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    try {
+      fs.writeFileSync(TMP_AUTH_STORE_PATH, JSON.stringify(record, null, 2), {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+    } catch {
+      // Keep in-memory record if filesystem is read-only
+    }
+  }
 }
 
 function hashPasswordScrypt(password: string): ClaimedAuthRecord {
