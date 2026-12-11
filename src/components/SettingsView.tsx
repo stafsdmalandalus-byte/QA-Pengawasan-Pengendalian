@@ -57,7 +57,39 @@ interface DiagnosticsResult {
   errorDetail?: string;
 }
 
-const FULL_GAS_CODE_GS = `// === KODE LENGKAP BACKEND GOOGLE APPS SCRIPT (Code.gs) ===
+export const ADDON_LAYANAN_DOGET_SNIPPET = `// === TAMBAHAN AMAN UNTUK Code.gs LAMA (Tempel di dalam function doGet(e)) ===
+// Tidak mengubah kode lama Anda (CONFIG, getSurveyAnalytics, exportToGoogleDoc, DB_Submissions tetap aman).
+    if (action === 'getLayananSurveyData') {
+      const targetSheet = (e && e.parameter && e.parameter.sheet) ? e.parameter.sheet : 'Jawaban Formulir 2';
+      const ssTarget = (typeof CONFIG !== 'undefined' && CONFIG.SURVEY_SPREADSHEET_ID)
+        ? SpreadsheetApp.openById(CONFIG.SURVEY_SPREADSHEET_ID)
+        : SpreadsheetApp.getActiveSpreadsheet();
+      const lSh = ssTarget.getSheetByName(targetSheet) || ssTarget.getSheetByName('Jawaban Formulir 2');
+      if (!lSh) {
+        return jsonResponse({ status: 'error', message: 'Sheet "' + targetSheet + '" tidak ditemukan.' });
+      }
+      const lValues = lSh.getDataRange().getValues();
+      if (lValues.length < 2) {
+        return jsonResponse({ status: 'success', sheetName: lSh.getName(), headers: lValues[0] || [], totalResponden: 0, data: [] });
+      }
+      const lHeaders = lValues[0];
+      const cleanHeaders = [];
+      for (let hc = 0; hc < lHeaders.length; hc++) {
+        const hName = String(lHeaders[hc] || ('col_' + hc)).trim();
+        cleanHeaders.push(cleanHeaders.indexOf(hName) === -1 ? hName : hName + '__col' + hc);
+      }
+      const lRows = [];
+      for (let lr = 1; lr < lValues.length; lr++) {
+        const rowArr = lValues[lr];
+        if (!rowArr.some(function(c) { return c !== '' && c !== null && c !== undefined; })) continue;
+        const obj = { id: 'layanan-row-' + (lr + 1) };
+        for (let lc = 0; lc < cleanHeaders.length; lc++) obj[cleanHeaders[lc]] = rowArr[lc];
+        lRows.push(obj);
+      }
+      return jsonResponse({ status: 'success', sheetName: lSh.getName(), headers: cleanHeaders, totalResponden: lRows.length, data: lRows });
+    }`;
+
+export const FULL_GAS_CODE_GS = `// === KODE LENGKAP BACKEND GOOGLE APPS SCRIPT (Code.gs) ===
 // Tempelkan seluruh kode ini ke Extensions > Apps Script di Google Sheets Anda,
 // lalu Deploy > Manage deployments > Edit > New version (Who has access: Anyone).
 
@@ -77,6 +109,16 @@ function getSurveySheet_(ss) {
   var all = ss.getSheets();
   for (var j = 0; j < all.length; j++) {
     if (all[j].getName() !== 'DB_Submissions') return all[j];
+  }
+  return null;
+}
+
+function getLayananSheet_(ss, requestedName) {
+  var candidates = [requestedName, 'Jawaban Formulir 2', 'Jawaban Formulir 1', 'Survei Kepuasan Layanan'];
+  for (var i = 0; i < candidates.length; i++) {
+    if (!candidates[i]) continue;
+    var sh = ss.getSheetByName(candidates[i]);
+    if (sh) return sh;
   }
   return null;
 }
@@ -135,6 +177,48 @@ function doGet(e) {
         sheetName: sh.getName(),
         totalResponden: rows.length,
         data: rows
+      });
+    }
+
+    if (action === 'getLayananSurveyData') {
+      var lSh = getLayananSheet_(ss, params.sheet);
+      if (!lSh) {
+        return jsonOut_({ status: 'error', message: 'Sheet "Jawaban Formulir 2" tidak ditemukan di Spreadsheet.' });
+      }
+      var lValues = lSh.getDataRange().getValues();
+      if (lValues.length < 2) {
+        return jsonOut_({ status: 'success', sheetName: lSh.getName(), headers: lValues[0] || [], totalResponden: 0, data: [] });
+      }
+      var lHeaders = lValues[0];
+      var cleanHeaders = [];
+      var lRows = [];
+
+      for (var hc = 0; hc < lHeaders.length; hc++) {
+        var hName = String(lHeaders[hc] || ('col_' + hc)).trim();
+        var uniqueH = cleanHeaders.indexOf(hName) === -1 ? hName : hName + '__col' + hc;
+        cleanHeaders.push(uniqueH);
+      }
+
+      for (var lr = 1; lr < lValues.length; lr++) {
+        var lRowArr = lValues[lr];
+        var lHasContent = lRowArr.some(function(cell) {
+          return cell !== '' && cell !== null && cell !== undefined;
+        });
+        if (!lHasContent) continue;
+
+        var lObj = { id: 'layanan-row-' + (lr + 1) };
+        for (var lc = 0; lc < cleanHeaders.length; lc++) {
+          lObj[cleanHeaders[lc]] = lRowArr[lc];
+        }
+        lRows.push(lObj);
+      }
+
+      return jsonOut_({
+        status: 'success',
+        sheetName: lSh.getName(),
+        headers: cleanHeaders,
+        totalResponden: lRows.length,
+        data: lRows
       });
     }
 
@@ -274,6 +358,7 @@ export function SettingsView({
   const [testing, setTesting] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsResult | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [copiedAddonSnippet, setCopiedAddonSnippet] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   const [upgrading, setUpgrading] = useState(false);
@@ -526,6 +611,16 @@ export function SettingsView({
       await navigator.clipboard.writeText(FULL_GAS_CODE_GS);
       setCopiedSnippet(true);
       window.setTimeout(() => setCopiedSnippet(false), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleCopyAddonSnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(ADDON_LAYANAN_DOGET_SNIPPET);
+      setCopiedAddonSnippet(true);
+      window.setTimeout(() => setCopiedAddonSnippet(false), 2500);
     } catch {
       // ignore clipboard errors
     }
@@ -818,15 +913,37 @@ export function SettingsView({
           </div>
         )}
 
+        <details className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80 text-xs text-slate-700">
+          <summary className="font-bold text-[#065F46] cursor-pointer">
+            Tambahan Aman untuk Code.gs Lama (Tanpa Menghapus Kode Kop/Drive/IPA Anda)
+          </summary>
+          <p className="mt-2 text-slate-600 leading-relaxed">
+            Jika <code className="font-mono font-semibold">Code.gs</code> Anda sudah berisi kode sebelumnya (<code className="font-mono">CONFIG</code>, <code className="font-mono">getSurveyAnalytics</code>, <code className="font-mono">exportToGoogleDoc</code> dengan logo/folder Drive), <strong>jangan timpa seluruh file</strong>. Cukup tempelkan potongan di bawah tepat di dalam <code className="font-mono font-semibold">function doGet(e)</code> lalu klik <strong>Deploy → Manage deployments → Edit → New version</strong>.
+          </p>
+          <div className="mt-2.5">
+            <pre className="p-3 rounded-md bg-slate-900 text-slate-100 font-mono text-[11px] overflow-x-auto max-h-64">
+              {ADDON_LAYANAN_DOGET_SNIPPET}
+            </pre>
+            <button
+              type="button"
+              onClick={handleCopyAddonSnippet}
+              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-emerald-300 hover:bg-emerald-50 text-[#065F46] rounded-md cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{copiedAddonSnippet ? 'Potongan Tambahan Tersalin!' : 'Salin Tambahan Aman doGet'}</span>
+            </button>
+          </div>
+        </details>
+
         <details
           className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-700"
           open={diagnostics?.detectedFormat === 'empty' || diagnostics?.ok === false}
         >
           <summary className="font-bold text-slate-900 cursor-pointer">
-            Kode Lengkap Code.gs Siap Pakai (Mendukung Tab &ldquo;Form Responses 1&rdquo; &amp; &ldquo;Form_Responses&rdquo;)
+            Kode Lengkap Code.gs Siap Pakai (Untuk Setup Baru)
           </summary>
           <p className="mt-2 text-slate-600 leading-relaxed">
-            Jika hasil uji menunjukkan <strong>0 responden</strong>, penyebabnya adalah Google Sheets Anda memakai nama tab <code className="font-mono font-semibold">Form Responses 1</code> sedangkan nama tabelnya <code className="font-mono font-semibold">Form_Responses</code> (skrip GAS yang hanya mencari <code className="font-mono">Form_Responses</code> akan mendapat sheet kosong). Salin kode lengkap di bawah ke <strong>Extensions → Apps Script</strong>, simpan, lalu pilih <strong>Deploy → Manage deployments → Edit → New version</strong>.
+            Gunakan kode lengkap ini bila Anda membuat Apps Script baru dari nol. Salin ke <strong>Extensions → Apps Script</strong>, simpan, lalu pilih <strong>Deploy → Manage deployments → Edit → New version</strong>.
           </p>
           <div className="mt-2.5 relative">
             <pre className="p-3 rounded-md bg-slate-900 text-slate-100 font-mono text-[11px] overflow-x-auto max-h-80">
@@ -848,6 +965,7 @@ export function SettingsView({
             <div className="font-bold text-slate-800 mb-1">Endpoint GET yang digunakan</div>
             <ul className="space-y-1 font-mono text-[11px]">
               <li>?action=getSurveyData&amp;hubungan=ALL</li>
+              <li>?action=getLayananSurveyData&amp;sheet=Jawaban%20Formulir%202</li>
               <li>?action=getSubmissions</li>
             </ul>
           </div>

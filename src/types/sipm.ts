@@ -16,7 +16,7 @@ export type FormCode =
   | 'AIS-FRM-QLA.04.15'
   | 'AIS-FRM-QLA.04.16';
 
-export type NavView = 'dashboard' | 'archive' | 'settings' | FormCode;
+export type NavView = 'dashboard' | 'layanan-survey' | 'archive' | 'settings' | FormCode;
 
 export type FormCategory =
   | 'Akademik & Potensi Santri'
@@ -216,5 +216,59 @@ export interface AdminRoleRecord {
   label: string;
   addedByUid: string;
   createdAt?: string;
+}
+
+export type LayananInstrumentKey = 'umum' | 'terstruktur' | 'asrama_santriwati';
+
+export interface LayananQuestionCatalogItem {
+  no: number;
+  instrument: LayananInstrumentKey;
+  aspect: string;
+  subAspect?: string;
+  pernyataan: string;
+  sampleScore: number;
+}
+
+export interface LayananSurveyItemStat {
+  index: number;
+  columnKey: string;
+  aspect: string;
+  subAspect?: string;
+  pernyataan: string;
+  totalValid: number;
+  avgScore: number;
+  indexPercent: number;
+  counts: { 1: number; 2: number; 3: number; 4: number };
+  predikat: string;
+}
+
+export interface LayananAspectSummary {
+  aspect: string;
+  itemCount: number;
+  avgScore: number;
+  indexPercent: number;
+  predikat: string;
+  counts: { 1: number; 2: number; 3: number; 4: number };
+}
+
+export interface LayananSurveyFeedback {
+  id: string;
+  timestamp?: string;
+  responden: string;
+  unit?: string;
+  catatan: string;
+}
+
+export interface LayananSurveyRecapResult {
+  sheetName: string;
+  totalResponden: number;
+  overallAvg: number;
+  overallPercent: number;
+  overallPredikat: string;
+  aspects: LayananAspectSummary[];
+  items: LayananSurveyItemStat[];
+  feedback: LayananSurveyFeedback[];
+  rawKeyPreview: string[];
+  isDemoSample?: boolean;
 }
 

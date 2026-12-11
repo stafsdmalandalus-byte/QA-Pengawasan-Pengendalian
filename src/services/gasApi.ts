@@ -1,11 +1,19 @@
 import { DEFAULT_LOGO_URL, SURVEY_STATEMENTS } from '../config/formsCatalog';
 import {
+  buildAspectSummaries,
+  getLayananPredikat,
+  matchCatalogQuestion,
+} from '../config/layananSurveyCatalog';
+import {
   AppSettings,
   ArchiveRecord,
   DocExportPayload,
   IPAAnalysisSummary,
   IPAQuadrant,
   IPAStatementResult,
+  LayananSurveyFeedback,
+  LayananSurveyItemStat,
+  LayananSurveyRecapResult,
   LiveSurveyFetchResult,
   RespondentRelation,
   SaveFormPayload,
@@ -1134,3 +1142,197 @@ export function computeIPAAnalysis(responses: SurveyResponse[]): IPAAnalysisSumm
     byQuadrant,
   };
 }
+
+// === REKAPAN SURVEI KEPUASAN LAYANAN (SHEET "Jawaban Formulir 2", SKALA 1–4) ===
+function parseScore1to4(raw: unknown): 1 | 2 | 3 | 4 | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    const rounded = Math.round(raw);
+    return rounded >= 1 && rounded <= 4 ? (rounded as 1 | 2 | 3 | 4) : null;
+  }
+  const str = String(raw).trim();
+  if (!str) return null;
+
+  const numMatch = str.match(/^(\d)(?:\b|\s*[-–.)])/);
+  if (numMatch) {
+    const n = Number(numMatch[1]);
+    if (n >= 1 && n <= 4) return n as 1 | 2 | 3 | 4;
+  }
+
+  const lower = str.toLowerCase();
+  if (lower.includes('sangat tidak puas')) return 1;
+  if (lower.includes('tidak puas') || lower.includes('kurang puas')) return 2;
+  if (lower.includes('sangat puas')) return 4;
+  if (lower === 'puas' || lower.includes('puas')) return 3;
+
+  return null;
+}
+
+const LAYANAN_META_COLUMN_REGEX =
+  /^(id|timestamp|cap\s*waktu|waktu|tanggal|email|alamat\s*email|nama(\s+lengkap|\s+santri|\s+responden)?|kelas|unit|jenjang|asrama|kamar|jenis\s*kelamin|gender|angkatan|semester|tahun|hubungan|status|kategori)$/i;
+
+const LAYANAN_FEEDBACK_COLUMN_REGEX =
+  /(saran|masukan|kritik|komentar|catatan|harapan|usulan|pesan)/i;
+
+export async function fetchLayananSurveyData(
+  gasUrl: string,
+  sheetName: string = 'Jawaban Formulir 2'
+): Promise<LayananSurveyRecapResult> {
+  const cleanUrl = gasUrl.trim();
+  if (!cleanUrl) {
+    throw new Error('URL Google Apps Script belum diatur di Pengaturan Admin.');
+  }
+
+  const sep = cleanUrl.includes('?') ? '&' : '?';
+  const url = `${cleanUrl}${sep}action=getLayananSurveyData&sheet=${encodeURIComponent(sheetName)}&_t=${Date.now()}`;
+  const json = (await fetchGasJson(url)) as Record<string, unknown>;
+
+  if (json && json.status === 'error') {
+    throw new Error(String(json.message || 'Endpoint getLayananSurveyData mengembalikan error.'));
+  }
+
+  const resolvedSheetName = String(json.sheetName || sheetName);
+  const dataObj =
+    json?.data && typeof json.data === 'object' && !Array.isArray(json.data)
+      ? (json.data as Record<string, unknown>)
+      : null;
+
+  let rawRows: unknown[] | null = Array.isArray(json)
+    ? json
+    : Array.isArray(json?.data)
+      ? json.data
+      : findFirstArrayInObject(dataObj) ?? findFirstArrayInObject(json);
+
+  if (rawRows && rawRows.length > 0 && Array.isArray(rawRows[0])) {
+    rawRows = convert2DMatrixToObjects(rawRows);
+  }
+
+  const rows = (rawRows || []).filter((item): item is Record<string, unknown> => {
+    if (!item || typeof item !== 'object') return false;
+    return Object.entries(item as Record<string, unknown>).some(
+      ([k, v]) => k !== 'id' && v !== null && v !== undefined && String(v).trim() !== ''
+    );
+  });
+
+  if (rows.length === 0) {
+    return {
+      sheetName: resolvedSheetName,
+      totalResponden: 0,
+      overallAvg: 0,
+      overallPercent: 0,
+      overallPredikat: '-',
+      aspects: [],
+      items: [],
+      feedback: [],
+      rawKeyPreview: Array.isArray(json.headers)
+        ? (json.headers as unknown[]).map((h) => String(h)).slice(0, 12)
+        : [],
+      isDemoSample: false,
+    };
+  }
+
+  const orderedHeaders: string[] = Array.isArray(json.headers) && json.headers.length > 0
+    ? (json.headers as unknown[]).map((h) => String(h)).filter((h) => h !== 'id')
+    : Array.from(
+        rows.reduce((set, r) => {
+          Object.keys(r).forEach((k) => {
+            if (k !== 'id') set.add(k);
+          });
+          return set;
+        }, new Set<string>())
+      );
+
+  const items: LayananSurveyItemStat[] = [];
+  let itemNo = 1;
+
+  for (const colKey of orderedHeaders) {
+    const cleanKey = colKey.replace(/__col\d+$/, '').trim();
+    if (!cleanKey || LAYANAN_META_COLUMN_REGEX.test(cleanKey) || LAYANAN_FEEDBACK_COLUMN_REGEX.test(cleanKey)) {
+      continue;
+    }
+
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    let sum = 0;
+    let validCount = 0;
+
+    for (const row of rows) {
+      const score = parseScore1to4(row[colKey]);
+      if (score !== null) {
+        counts[score] += 1;
+        sum += score;
+        validCount += 1;
+      }
+    }
+
+    if (validCount === 0) continue;
+
+    const avgScore = Number((sum / validCount).toFixed(2));
+    const matched = matchCatalogQuestion(cleanKey);
+
+    items.push({
+      index: itemNo++,
+      columnKey: colKey,
+      aspect: matched.aspect,
+      subAspect: matched.subAspect,
+      pernyataan: matched.cleanLabel,
+      totalValid: validCount,
+      avgScore,
+      indexPercent: Number(((avgScore / 4) * 100).toFixed(1)),
+      counts,
+      predikat: getLayananPredikat(avgScore),
+    });
+  }
+
+  const feedbackKeys = orderedHeaders.filter((h) =>
+    LAYANAN_FEEDBACK_COLUMN_REGEX.test(h.replace(/__col\d+$/, '').trim())
+  );
+
+  const feedback: LayananSurveyFeedback[] = [];
+  rows.forEach((row, idx) => {
+    const parts: string[] = [];
+    for (const fk of feedbackKeys) {
+      const val = String(row[fk] ?? '').trim();
+      if (val && val !== '-') {
+        parts.push(val);
+      }
+    }
+    if (parts.length === 0) return;
+
+    const namaKey = orderedHeaders.find((h) => /^nama/i.test(h.trim()));
+    const unitKey = orderedHeaders.find((h) => /^(kelas|unit|asrama|jenjang)/i.test(h.trim()));
+    const timeKey = orderedHeaders.find((h) => /^(timestamp|cap\s*waktu|waktu|tanggal)/i.test(h.trim()));
+
+    feedback.push({
+      id: String(row.id || `layanan-fb-${idx}`),
+      timestamp: timeKey ? String(row[timeKey] ?? '') : undefined,
+      responden:
+        namaKey && String(row[namaKey] ?? '').trim()
+          ? String(row[namaKey]).trim()
+          : `Responden #${idx + 1}`,
+      unit: unitKey && String(row[unitKey] ?? '').trim() ? String(row[unitKey]).trim() : undefined,
+      catatan: parts.join(' · '),
+    });
+  });
+
+  const aspects = buildAspectSummaries(items);
+  const overallAvg =
+    items.length > 0
+      ? Number((items.reduce((acc, it) => acc + it.avgScore, 0) / items.length).toFixed(2))
+      : 0;
+  const overallPercent = Number(((overallAvg / 4) * 100).toFixed(1));
+
+  return {
+    sheetName: resolvedSheetName,
+    totalResponden: rows.length,
+    overallAvg,
+    overallPercent,
+    overallPredikat: getLayananPredikat(overallAvg),
+    aspects,
+    items,
+    feedback,
+    rawKeyPreview: orderedHeaders.slice(0, 12),
+    isDemoSample: false,
+  };
+}
+

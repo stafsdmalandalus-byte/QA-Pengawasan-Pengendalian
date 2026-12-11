@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
+  PieChart,
   Settings,
   X,
 } from 'lucide-react';
@@ -71,7 +72,10 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const [openGroups, setOpenGroups] = useState<Record<FormCategory, boolean>>(() => {
     const activeForm =
-      activeView !== 'dashboard' && activeView !== 'archive' && activeView !== 'settings'
+      activeView !== 'dashboard' &&
+      activeView !== 'layanan-survey' &&
+      activeView !== 'archive' &&
+      activeView !== 'settings'
         ? FORM_BY_CODE[activeView]
         : null;
     return {
@@ -85,7 +89,12 @@ export function SidebarNav({
 
   // Automatically expand the category of whichever form becomes active
   useEffect(() => {
-    if (activeView !== 'dashboard' && activeView !== 'archive' && activeView !== 'settings') {
+    if (
+      activeView !== 'dashboard' &&
+      activeView !== 'layanan-survey' &&
+      activeView !== 'archive' &&
+      activeView !== 'settings'
+    ) {
       const activeForm = FORM_BY_CODE[activeView];
       if (activeForm) {
         setOpenGroups((prev) =>
@@ -184,8 +193,8 @@ export function SidebarNav({
           </div>
         )}
 
-        {/* 1. Dashboard Utama */}
-        <div>
+        {/* 1. Dashboard Utama & Rekapan Survei Non-Formulir */}
+        <div className="space-y-1">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
@@ -200,6 +209,24 @@ export function SidebarNav({
           >
             <LayoutDashboard className="w-4 h-4 shrink-0" />
             {!isCollapsedDesktop && <span>Dashboard Utama</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('layanan-survey')}
+            title="Rekapan Kepuasan Layanan (Jawaban Formulir 2)"
+            className={`w-full flex items-center rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              isCollapsedDesktop ? 'justify-center h-10 px-0' : 'gap-2.5 px-3 py-2'
+            } ${
+              activeView === 'layanan-survey'
+                ? 'bg-[#065F46] text-white shadow-xs'
+                : 'text-slate-700 hover:bg-slate-100/80'
+            }`}
+          >
+            <PieChart className="w-4 h-4 shrink-0" />
+            {!isCollapsedDesktop && (
+              <span className="truncate">Rekapan Kepuasan Layanan</span>
+            )}
           </button>
         </div>
 

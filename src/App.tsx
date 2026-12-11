@@ -15,6 +15,7 @@ import { Form0413 } from './components/forms/Form0413';
 import { Form0414 } from './components/forms/Form0414';
 import { Form0415 } from './components/forms/Form0415';
 import { Form0416 } from './components/forms/Form0416';
+import { LayananSurveyRecapView } from './components/LayananSurveyRecapView';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { CHECKLIST_FORM_CONFIGS, DEFAULT_LOGO_URL, FORM_BY_CODE } from './config/formsCatalog';
@@ -29,6 +30,7 @@ import {
   subscribeCloudPortalConfig,
 } from './services/cloudConfigService';
 import {
+  fetchLayananSurveyData,
   fetchLiveSubmissions,
   fetchLiveSurveyData,
   fetchServerSettings,
@@ -44,6 +46,7 @@ import {
   ArchiveRecord,
   FormCode,
   IPAAnalysisSummary,
+  LayananSurveyRecapResult,
   NavView,
   SurveyFeedbackEntry,
   SurveyResponse,
@@ -119,6 +122,12 @@ export default function App() {
   );
   const [surveySyncError, setSurveySyncError] = useState<string | null>(null);
 
+  const [layananRecap, setLayananRecap] = useState<LayananSurveyRecapResult | null>(null);
+  const [layananSyncStatus, setLayananSyncStatus] = useState<SurveySyncStatus>(
+    hasInitialGas ? 'loading' : 'demo'
+  );
+  const [layananSyncError, setLayananSyncError] = useState<string | null>(null);
+
   const syncLiveFromGas = useCallback(async (targetGasUrl: string) => {
     const cleanUrl = targetGasUrl.trim();
     if (!cleanUrl) {
@@ -132,20 +141,40 @@ export default function App() {
       setIsLiveSurveyData(false);
       setSurveySyncStatus('demo');
       setSurveySyncError(null);
+      setLayananRecap(null);
+      setLayananSyncStatus('demo');
+      setLayananSyncError(null);
       return;
     }
 
     setIsLiveSurveyData(true);
     setSurveySyncStatus('loading');
     setSurveySyncError(null);
+    setLayananSyncStatus('loading');
+    setLayananSyncError(null);
 
-    const [surveyRes, submissionsRes] = await Promise.allSettled([
+    const [surveyRes, submissionsRes, layananRes] = await Promise.allSettled([
       fetchLiveSurveyData(cleanUrl, 'ALL'),
       fetchLiveSubmissions(cleanUrl),
+      fetchLayananSurveyData(cleanUrl, 'Jawaban Formulir 2'),
     ]);
 
     if (submissionsRes.status === 'fulfilled') {
       setCloudArchive(submissionsRes.value);
+    }
+
+    if (layananRes.status === 'fulfilled') {
+      const lData = layananRes.value;
+      setLayananRecap(lData);
+      setLayananSyncStatus(lData.items.length > 0 && lData.totalResponden > 0 ? 'success' : 'empty');
+    } else {
+      setLayananRecap(null);
+      setLayananSyncStatus('error');
+      setLayananSyncError(
+        layananRes.reason instanceof Error
+          ? layananRes.reason.message
+          : 'Gagal mengambil data survei Jawaban Formulir 2.'
+      );
     }
 
     if (surveyRes.status === 'fulfilled') {
@@ -353,6 +382,9 @@ export default function App() {
     setCloudArchive([]);
     setRawKeyPreview([]);
     setRawJsonSnippet('');
+    setLayananRecap(null);
+    setLayananSyncStatus('demo');
+    setLayananSyncError(null);
     setActiveView('dashboard');
     void signOut(auth).catch(() => {});
     if (token && source !== 'static' && source !== 'firebase') {
@@ -433,6 +465,7 @@ export default function App() {
 
   const breadcrumbLabel = useMemo(() => {
     if (activeView === 'dashboard') return 'Dashboard Utama';
+    if (activeView === 'layanan-survey') return 'Rekapan Kepuasan Layanan (Jawaban Formulir 2)';
     if (activeView === 'archive') return 'Arsip & Riwayat Dokumen';
     if (activeView === 'settings') return 'Pengaturan Backend';
     const item = FORM_BY_CODE[activeView];
@@ -453,6 +486,19 @@ export default function App() {
           surveySyncError={surveySyncError}
           onRetrySync={() => void syncLiveFromGas(settings.gasUrl)}
           archiveRecords={mergedArchive}
+          onNavigate={handleNavigate}
+        />
+      );
+    }
+
+    if (activeView === 'layanan-survey') {
+      return (
+        <LayananSurveyRecapView
+          settings={settings}
+          liveRecap={layananRecap}
+          syncStatus={layananSyncStatus}
+          syncError={layananSyncError}
+          onRefreshLive={() => void syncLiveFromGas(settings.gasUrl)}
           onNavigate={handleNavigate}
         />
       );
