@@ -14,11 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { FORM_BY_CODE, FORMS_CATALOG } from '../config/formsCatalog';
-import { FormCategory, NavView } from '../types/sipm';
+import { FormCategory, NavView, UserRole } from '../types/sipm';
 import { BrandLogo } from './BrandLogo';
 
 interface SidebarNavProps {
   activeView: NavView;
+  userRole: UserRole;
   logoUrl: string;
   archiveCount: number;
   mobileOpen: boolean;
@@ -59,6 +60,7 @@ const SIDEBAR_GROUPS: {
 
 export function SidebarNav({
   activeView,
+  userRole,
   logoUrl,
   archiveCount,
   mobileOpen,
@@ -348,7 +350,7 @@ export function SidebarNav({
         <button
           type="button"
           onClick={() => onNavigate('settings')}
-          title="Pengaturan Backend"
+          title={userRole === 'admin' ? 'Pengaturan Admin & GAS' : 'Status Koneksi & Role'}
           className={`w-full flex items-center rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
             isCollapsedDesktop ? 'justify-center h-10 px-0' : 'gap-2.5 px-3 py-2'
           } ${
@@ -358,7 +360,9 @@ export function SidebarNav({
           }`}
         >
           <Settings className="w-4 h-4 shrink-0" />
-          {!isCollapsedDesktop && <span>Pengaturan Backend</span>}
+          {!isCollapsedDesktop && (
+            <span>{userRole === 'admin' ? 'Pengaturan Admin' : 'Status & Role'}</span>
+          )}
         </button>
 
         {!isCollapsedDesktop && (

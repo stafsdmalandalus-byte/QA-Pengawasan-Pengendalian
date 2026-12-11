@@ -1,0 +1,94 @@
+{
+  "entities": {
+    "PortalConfig": {
+      "title": "PortalConfig",
+      "description": "Shared portal configuration planted by Admin (GAS Web App URL, active student count, default academic year, logo URL).",
+      "type": "object",
+      "properties": {
+        "gasUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://script\\.(google|googleusercontent)\\.com/.*)$",
+          "description": "Google Apps Script Web App URL (/exec) shared across all devices."
+        },
+        "totalSantriAktif": {
+          "type": "integer",
+          "description": "Total active students used to compute the 30% PDM minimum survey sample."
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 300000,
+          "description": "Institution logo URL or bounded base64 data URI."
+        },
+        "tahunPelajaranDefault": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "Default academic year."
+        },
+        "namaUnitDefault": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Default institution unit name."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the Admin who updated the configuration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "gasUrl",
+        "totalSantriAktif",
+        "logoUrl",
+        "tahunPelajaranDefault",
+        "namaUnitDefault",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized Admin account record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the granted Admin."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display label or position of the Admin (non-PII)."
+        },
+        "addedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the Admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "label", "addedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/portalConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PortalConfig" },
+      "description": "Central portal configuration document ('main') managed by Admins and readable by portal Users."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin role allowlist keyed by Firebase Auth UID."
+    }
+  }
+}

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Lock, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { signInWithPopup, signOut, User } from 'firebase/auth';
+import { Lock, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
 import { ArchiveView } from './components/ArchiveView';
 import { AuthGate } from './components/AuthGate';
 import { DashboardView } from './components/DashboardView';
@@ -18,7 +19,15 @@ import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { CHECKLIST_FORM_CONFIGS, DEFAULT_LOGO_URL, FORM_BY_CODE } from './config/formsCatalog';
 import { SAMPLE_SURVEY_RESPONSES } from './data/sampleData';
+import { auth, googleProvider } from './firebase';
 import { AuthSource } from './services/authClient';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  checkUserIsAdmin,
+  fetchCloudPortalConfig,
+  saveCloudPortalConfig,
+  subscribeCloudPortalConfig,
+} from './services/cloudConfigService';
 import {
   fetchLiveSubmissions,
   fetchLiveSurveyData,
@@ -39,6 +48,7 @@ import {
   SurveyFeedbackEntry,
   SurveyResponse,
   SurveySyncStatus,
+  UserRole,
 } from './types/sipm';
 
 const SIDEBAR_COLLAPSED_KEY = 'sipm_qa_sidebar_collapsed_v1';
@@ -46,6 +56,12 @@ const SIDEBAR_COLLAPSED_KEY = 'sipm_qa_sidebar_collapsed_v1';
 export default function App() {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authSource, setAuthSource] = useState<AuthSource>('claimed');
+  const [userRole, setUserRole] = useState<UserRole>('user');
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [cloudUpdatedAt, setCloudUpdatedAt] = useState('');
+  const lastSyncedGasRef = useRef<string | null>(null);
+  const autoSeededCloudRef = useRef(false);
 
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -166,19 +182,33 @@ export default function App() {
     }
   }, []);
 
-  // Automatically load shared server settings & live data ONLY after authentication succeeds
+  // Automatically load shared cloud settings (Firestore) + server fallback & live data ONLY after authentication
   useEffect(() => {
     if (!authToken) return;
     let cancelled = false;
+    let unsubscribeCloud: (() => void) | null = null;
 
-    async function hydrateAndSync() {
+    const triggerSyncIfChanged = (gasUrl: string) => {
+      const clean = gasUrl.trim();
+      if (lastSyncedGasRef.current === clean) return;
+      lastSyncedGasRef.current = clean;
+      if (clean) {
+        void syncLiveFromGas(clean);
+      } else {
+        const localExtra = loadLocalSurveyResponses();
+        setSurveyData([...localExtra, ...SAMPLE_SURVEY_RESPONSES]);
+        setSurveySyncStatus('demo');
+      }
+    };
+
+    async function hydrateAndSubscribe() {
       setLocalArchive(loadLocalArchive());
       const local = loadSettings();
       let effective: AppSettings = pendingUrlGas
         ? { ...local, gasUrl: pendingUrlGas }
         : local;
 
-      if (authSource !== 'static' && authToken) {
+      if (authSource !== 'static' && authSource !== 'firebase' && authToken) {
         const serverData = await fetchServerSettings(authToken);
         if (cancelled) return;
         if (serverData) {
@@ -194,41 +224,123 @@ export default function App() {
               serverData.tahunPelajaranDefault?.trim() || effective.tahunPelajaranDefault,
             namaUnitDefault: serverData.namaUnitDefault?.trim() || effective.namaUnitDefault,
           };
-          if (pendingUrlGas || (!serverData.gasUrl?.trim() && effective.gasUrl.trim())) {
-            void saveServerSettings(authToken, effective);
-          }
         }
       }
 
       if (cancelled) return;
       setSettings(effective);
       saveSettings(effective);
+      triggerSyncIfChanged(effective.gasUrl);
 
-      if (effective.gasUrl.trim()) {
-        void syncLiveFromGas(effective.gasUrl);
-      } else {
-        const localExtra = loadLocalSurveyResponses();
-        setSurveyData([...localExtra, ...SAMPLE_SURVEY_RESPONSES]);
-        setSurveySyncStatus('demo');
-      }
+      // Real-time Firestore listener on portalConfig/main so Admin changes propagate immediately to all Users & devices
+      unsubscribeCloud = subscribeCloudPortalConfig(
+        (cloudRes) => {
+          if (cancelled || !cloudRes.exists) return;
+          setCloudSynced(true);
+          setCloudUpdatedAt(cloudRes.updatedAt || '');
+          const merged: AppSettings = {
+            ...loadSettings(),
+            gasUrl: cloudRes.settings.gasUrl?.trim() || pendingUrlGas || '',
+            totalSantriAktif:
+              cloudRes.settings.totalSantriAktif || loadSettings().totalSantriAktif,
+            logoUrl: cloudRes.settings.logoUrl?.trim() || DEFAULT_LOGO_URL,
+            tahunPelajaranDefault:
+              cloudRes.settings.tahunPelajaranDefault || loadSettings().tahunPelajaranDefault,
+            namaUnitDefault:
+              cloudRes.settings.namaUnitDefault || loadSettings().namaUnitDefault,
+          };
+          setSettings(merged);
+          saveSettings(merged);
+          triggerSyncIfChanged(merged.gasUrl);
+        },
+        (err) => {
+          console.warn('Cloud portalConfig listener error:', err);
+        }
+      );
     }
 
-    void hydrateAndSync();
+    void hydrateAndSubscribe();
     return () => {
       cancelled = true;
+      if (unsubscribeCloud) unsubscribeCloud();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken]);
 
-  const handleAuthenticated = (token: string, source: AuthSource) => {
+  // If Admin logs in on a device that already has a local GAS URL while Firestore portalConfig/main is still empty, auto-publish once
+  useEffect(() => {
+    if (!authToken || userRole !== 'admin' || !firebaseUser || autoSeededCloudRef.current) {
+      return;
+    }
+    let cancelled = false;
+    async function seedCloudIfEmpty() {
+      const currentSettings = loadSettings();
+      const candidateGas = pendingUrlGas || currentSettings.gasUrl.trim();
+      if (!candidateGas || !isAllowedGasUrl(candidateGas)) return;
+      try {
+        const cloud = await fetchCloudPortalConfig();
+        if (cancelled) return;
+        if (!cloud.exists || !cloud.settings.gasUrl?.trim()) {
+          autoSeededCloudRef.current = true;
+          await saveCloudPortalConfig(
+            { ...currentSettings, gasUrl: candidateGas },
+            firebaseUser!.uid
+          );
+          if (!cancelled) {
+            setCloudSynced(true);
+          }
+        }
+      } catch (err) {
+        console.warn('Auto-seed cloud config skipped:', err);
+      }
+    }
+    void seedCloudIfEmpty();
+    return () => {
+      cancelled = true;
+    };
+  }, [authToken, userRole, firebaseUser, pendingUrlGas]);
+
+  const handleAuthenticated = (
+    token: string,
+    source: AuthSource,
+    role: UserRole,
+    fbUser?: User | null
+  ) => {
     setAuthSource(source);
+    setUserRole(role);
+    setFirebaseUser(fbUser ?? null);
     setAuthToken(token);
+  };
+
+  const handleUpgradeToAdmin = async (): Promise<string | null> => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const isAdmin = await checkUserIsAdmin(cred.user);
+      if (!isAdmin) {
+        return `Akun ${cred.user.email || ''} belum terdaftar sebagai Admin (UID: ${cred.user.uid}). Gunakan akun ${BOOTSTRAPPED_ADMIN_EMAIL} atau minta Admin menambahkan UID Anda.`;
+      }
+      setFirebaseUser(cred.user);
+      setUserRole('admin');
+      return null;
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user') {
+        return 'Login Google dibatalkan.';
+      }
+      return err instanceof Error ? err.message : 'Gagal verifikasi akun Admin Google.';
+    }
   };
 
   const handleLockSession = () => {
     const token = authToken;
     const source = authSource;
     setAuthToken(null);
+    setUserRole('user');
+    setFirebaseUser(null);
+    setCloudSynced(false);
+    setCloudUpdatedAt('');
+    lastSyncedGasRef.current = null;
+    autoSeededCloudRef.current = false;
     setSurveyData([]);
     setPrecomputedAnalysis(null);
     setPrecomputedFeedback([]);
@@ -236,7 +348,8 @@ export default function App() {
     setRawKeyPreview([]);
     setRawJsonSnippet('');
     setActiveView('dashboard');
-    if (token && source !== 'static') {
+    void signOut(auth).catch(() => {});
+    if (token && source !== 'static' && source !== 'firebase') {
       void fetch('/api/auth/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -259,14 +372,31 @@ export default function App() {
 
   const handleSaveSettings = async (
     next: AppSettings
-  ): Promise<{ serverSynced: boolean; message?: string }> => {
+  ): Promise<{ serverSynced: boolean; cloudSynced: boolean; message?: string }> => {
+    if (userRole !== 'admin' || !firebaseUser) {
+      return {
+        serverSynced: false,
+        cloudSynced: false,
+        message: 'Hanya Admin yang dapat mengubah dan mempublikasikan URL GAS pusat.',
+      };
+    }
+
+    await saveCloudPortalConfig(next, firebaseUser.uid);
+    setCloudSynced(true);
+    setCloudUpdatedAt(new Date().toISOString());
+
     setSettings(next);
     saveSettings(next);
+    lastSyncedGasRef.current = next.gasUrl.trim();
     void syncLiveFromGas(next.gasUrl);
-    if (authToken && authSource !== 'static') {
-      return saveServerSettings(authToken, next);
+
+    let serverOk = false;
+    if (authToken && authSource !== 'static' && authSource !== 'firebase') {
+      const srv = await saveServerSettings(authToken, next);
+      serverOk = srv.serverSynced;
     }
-    return { serverSynced: false };
+
+    return { serverSynced: serverOk, cloudSynced: true };
   };
 
   const handleNavigate = (view: NavView) => {
@@ -341,6 +471,11 @@ export default function App() {
           onSaveSettings={handleSaveSettings}
           authToken={authToken}
           authSource={authSource}
+          userRole={userRole}
+          firebaseUser={firebaseUser}
+          cloudSynced={cloudSynced}
+          cloudUpdatedAt={cloudUpdatedAt}
+          onUpgradeToAdmin={handleUpgradeToAdmin}
         />
       );
     }
@@ -471,6 +606,7 @@ export default function App() {
       {/* === LEFT SIDEBAR NAVIGATION === */}
       <SidebarNav
         activeView={activeView}
+        userRole={userRole}
         logoUrl={settings.logoUrl}
         archiveCount={mergedArchive.length}
         mobileOpen={sidebarOpen}
@@ -513,10 +649,28 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 text-xs shrink-0">
-            <span className="hidden sm:inline text-slate-500">
+          <div className="flex items-center gap-2 sm:gap-2.5 text-xs shrink-0">
+            <span className="hidden md:inline text-slate-500">
               {settings.gasUrl.trim() ? 'Backend GAS Terhubung' : 'Mode Pratinjau Lokal'}
             </span>
+            {userRole === 'admin' ? (
+              <span
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#065F46] bg-emerald-50 border border-emerald-200 rounded-md"
+                title={firebaseUser?.email || 'Admin'}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Admin</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleNavigate('settings')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md cursor-pointer"
+                title="Sedang masuk sebagai User. Klik untuk login sebagai Admin."
+              >
+                <span>Role: User</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleNavigate('AIS-FRM-QLA.04.16')}

@@ -1,4 +1,4 @@
-export type AuthSource = 'env' | 'claimed' | 'static';
+export type AuthSource = 'env' | 'claimed' | 'static' | 'firebase';
 export type AuthMode = 'server' | 'static';
 
 interface StaticAuthRecord {

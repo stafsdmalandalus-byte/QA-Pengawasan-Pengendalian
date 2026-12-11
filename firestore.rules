@@ -1,0 +1,155 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Primitives ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'stafsdm.alandalus@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // === Validation Helpers ===
+    function isValidGasUrlValue(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (
+          url == '' ||
+          url.matches('^https://script\\.(google|googleusercontent)\\.com/.+$')
+        );
+    }
+
+    function isValidLogoUrlValue(url) {
+      return url is string &&
+        url.size() <= 300000 &&
+        (
+          url == '' ||
+          url.matches('^/[^/].*$') ||
+          url.matches('^https://.*$') ||
+          url.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidPortalConfig(data) {
+      return data.keys().hasAll([
+          'gasUrl',
+          'totalSantriAktif',
+          'logoUrl',
+          'tahunPelajaranDefault',
+          'namaUnitDefault',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'gasUrl',
+          'totalSantriAktif',
+          'logoUrl',
+          'tahunPelajaranDefault',
+          'namaUnitDefault',
+          'updatedByUid',
+          'updatedAt'
+        ]) &&
+        isValidGasUrlValue(data.gasUrl) &&
+        data.totalSantriAktif is int &&
+        data.totalSantriAktif >= 1 &&
+        data.totalSantriAktif <= 100000 &&
+        isValidLogoUrlValue(data.logoUrl) &&
+        data.tahunPelajaranDefault is string &&
+        data.tahunPelajaranDefault.size() >= 1 &&
+        data.tahunPelajaranDefault.size() <= 50 &&
+        data.namaUnitDefault is string &&
+        data.namaUnitDefault.size() >= 1 &&
+        data.namaUnitDefault.size() <= 160 &&
+        data.updatedByUid is string &&
+        data.updatedByUid.size() >= 1 &&
+        data.updatedByUid.size() <= 128 &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminRole(data, adminId) {
+      return data.keys().hasAll(['uid', 'label', 'addedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'label', 'addedByUid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == adminId &&
+        data.label is string &&
+        data.label.size() >= 1 &&
+        data.label.size() <= 120 &&
+        data.addedByUid is string &&
+        data.addedByUid.size() >= 1 &&
+        data.addedByUid.size() <= 128 &&
+        data.addedByUid == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    // === Collection Rules ===
+    match /portalConfig/{configId} {
+      // Single non-PII portal config doc ('main') is readable by portal Users across all devices
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if false;
+      allow create: if isValidId(configId) &&
+        configId == 'main' &&
+        isAdmin() &&
+        isValidPortalConfig(incoming());
+      allow update: if isValidId(configId) &&
+        configId == 'main' &&
+        isAdmin() &&
+        isValidPortalConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'gasUrl',
+          'totalSantriAktif',
+          'logoUrl',
+          'tahunPelajaranDefault',
+          'namaUnitDefault',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.uid == adminId)
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) &&
+        isAdmin() &&
+        isValidAdminRole(incoming(), adminId);
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+  }
+}

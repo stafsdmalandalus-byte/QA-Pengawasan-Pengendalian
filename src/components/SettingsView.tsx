@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { User } from 'firebase/auth';
 import {
   AlertCircle,
   CheckCircle2,
+  Cloud,
   Copy,
   KeyRound,
   Link2,
@@ -9,24 +11,40 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
+  Trash2,
   Upload,
+  UserCheck,
+  UserPlus,
   Wifi,
 } from 'lucide-react';
 import { DEFAULT_LOGO_URL } from '../config/formsCatalog';
 import { AuthSource, changePortalPassword } from '../services/authClient';
 import {
+  addCloudAdmin,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  listCloudAdmins,
+  removeCloudAdmin,
+} from '../services/cloudConfigService';
+import {
   fetchLiveSubmissions,
   fetchLiveSurveyData,
   isAllowedGasUrl,
 } from '../services/gasApi';
-import { AppSettings } from '../types/sipm';
+import { AdminRoleRecord, AppSettings, UserRole } from '../types/sipm';
 import { BrandLogo } from './BrandLogo';
 
 interface SettingsViewProps {
   settings: AppSettings;
-  onSaveSettings: (next: AppSettings) => Promise<{ serverSynced: boolean; message?: string }>;
+  onSaveSettings: (
+    next: AppSettings
+  ) => Promise<{ serverSynced: boolean; cloudSynced: boolean; message?: string }>;
   authToken: string | null;
   authSource: AuthSource;
+  userRole: UserRole;
+  firebaseUser: User | null;
+  cloudSynced: boolean;
+  cloudUpdatedAt?: string;
+  onUpgradeToAdmin: () => Promise<string | null>;
 }
 
 interface DiagnosticsResult {
@@ -232,6 +250,11 @@ export function SettingsView({
   onSaveSettings,
   authToken,
   authSource,
+  userRole,
+  firebaseUser,
+  cloudSynced,
+  cloudUpdatedAt,
+  onUpgradeToAdmin,
 }: SettingsViewProps) {
   const [gasUrl, setGasUrl] = useState(settings.gasUrl);
   const [totalSantriAktif, setTotalSantriAktif] = useState(settings.totalSantriAktif);
@@ -253,12 +276,89 @@ export function SettingsView({
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
 
+  const [upgrading, setUpgrading] = useState(false);
+  const [upgradeError, setUpgradeError] = useState<string | null>(null);
+
+  const [admins, setAdmins] = useState<AdminRoleRecord[]>([]);
+  const [adminsLoading, setAdminsLoading] = useState(false);
+  const [newAdminUid, setNewAdminUid] = useState('');
+  const [newAdminLabel, setNewAdminLabel] = useState('');
+  const [adminActionMsg, setAdminActionMsg] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
   const [pwStatus, setPwStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
+
+  useEffect(() => {
+    if (userRole !== 'admin') return;
+    let cancelled = false;
+    setAdminsLoading(true);
+    listCloudAdmins()
+      .then((list) => {
+        if (!cancelled) setAdmins(list);
+      })
+      .catch((err) => {
+        console.warn('Gagal memuat daftar admin:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setAdminsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userRole]);
+
+  const handleUpgrade = async () => {
+    setUpgradeError(null);
+    setUpgrading(true);
+    try {
+      const errMsg = await onUpgradeToAdmin();
+      if (errMsg) setUpgradeError(errMsg);
+    } finally {
+      setUpgrading(false);
+    }
+  };
+
+  const handleAddAdmin = async () => {
+    if (!firebaseUser) return;
+    setAdminActionMsg(null);
+    try {
+      await addCloudAdmin(newAdminUid, newAdminLabel, firebaseUser.uid);
+      setNewAdminUid('');
+      setNewAdminLabel('');
+      const refreshed = await listCloudAdmins();
+      setAdmins(refreshed);
+      setAdminActionMsg({
+        type: 'success',
+        text: 'Admin baru berhasil ditambahkan ke daftar otorisasi cloud.',
+      });
+    } catch (err) {
+      setAdminActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menambahkan Admin.',
+      });
+    }
+  };
+
+  const handleRemoveAdmin = async (uid: string) => {
+    setAdminActionMsg(null);
+    try {
+      await removeCloudAdmin(uid);
+      const refreshed = await listCloudAdmins();
+      setAdmins(refreshed);
+    } catch (err) {
+      setAdminActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menghapus Admin.',
+      });
+    }
+  };
 
   const handleChangePassword = async () => {
     setPwStatus(null);
@@ -314,12 +414,20 @@ export function SettingsView({
       if (result.message) {
         setSaveError(result.message);
       }
-      setSavedNotice(
-        result.serverSynced
-          ? 'Pengaturan disimpan ke server & perangkat ini. Perangkat lain yang membuka portal akan otomatis membaca URL GAS yang sama.'
-          : 'Pengaturan disimpan di perangkat ini dan aplikasi langsung menyinkronkan data Google Apps Script.'
+      if (result.cloudSynced) {
+        setSavedNotice(
+          'Berhasil ditanam ke Database Cloud! Seluruh User di perangkat mana pun kini otomatis membaca URL Google Apps Script ini.'
+        );
+      } else {
+        setSavedNotice('Pengaturan disimpan di perangkat ini.');
+      }
+      window.setTimeout(() => setSavedNotice(null), 6500);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan pengaturan ke Database Cloud.'
       );
-      window.setTimeout(() => setSavedNotice(null), 6000);
     } finally {
       setSaving(false);
     }
@@ -441,21 +549,108 @@ export function SettingsView({
     ? `${gasUrl.trim()}${gasUrl.trim().includes('?') ? '&' : '?'}action=getSurveyData&hubungan=ALL`
     : '';
 
+  if (userRole !== 'admin') {
+    return (
+      <div className="space-y-5 max-w-3xl">
+        <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md">
+                <span>Role Aktif: User</span>
+              </div>
+              <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900">
+                Status Koneksi &amp; Hak Akses
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Anda masuk sebagai <strong>User</strong>. URL Google Apps Script dan parameter mutu dikelola terpusat oleh <strong>Admin</strong> agar seragam di seluruh perangkat.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleUpgrade()}
+              disabled={upgrading}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {upgrading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <UserCheck className="w-4 h-4" />
+              )}
+              <span>Masuk sebagai Admin (Google)</span>
+            </button>
+          </div>
+
+          {upgradeError && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-900">
+              {upgradeError}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Cloud className="w-4 h-4 text-[#065F46]" />
+            <span>Status Konfigurasi Pusat (Cloud)</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+              <div className="text-slate-500 font-medium">Koneksi GAS Pusat</div>
+              <div
+                className={`mt-1 font-bold ${
+                  settings.gasUrl.trim() ? 'text-[#065F46]' : 'text-amber-700'
+                }`}
+              >
+                {settings.gasUrl.trim()
+                  ? 'Aktif & Terhubung Otomatis'
+                  : 'Belum Ditanam oleh Admin'}
+              </div>
+            </div>
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+              <div className="text-slate-500 font-medium">Target Sampel PDM (30%)</div>
+              <div className="mt-1 font-bold font-mono text-slate-900">
+                {Math.ceil(settings.totalSantriAktif * 0.3)} dari {settings.totalSantriAktif} santri
+              </div>
+            </div>
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+              <div className="text-slate-500 font-medium">Tahun Pelajaran Default</div>
+              <div className="mt-1 font-bold font-mono text-slate-900">
+                {settings.tahunPelajaranDefault}
+              </div>
+            </div>
+          </div>
+          {cloudSynced && cloudUpdatedAt && (
+            <p className="text-[11px] text-slate-500">
+              Sinkronisasi Cloud terakhir diperbarui:{' '}
+              <span className="font-mono">{new Date(cloudUpdatedAt).toLocaleString('id-ID')}</span>
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSave} className="space-y-5 max-w-4xl">
       <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="text-xs font-medium text-slate-500">
-            Konfigurasi Sistem ·{' '}
-            {authSource === 'static'
-              ? 'Penyimpanan Lokal Browser'
-              : 'Tersinkron ke Server (Lintas Perangkat)'}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#065F46] bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Role: Admin ({firebaseUser?.email})
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1">
+              <Cloud className="w-3.5 h-3.5 text-[#1E3A8A]" />
+              {cloudSynced
+                ? 'Tersinkron ke Database Cloud (Semua Perangkat)'
+                : 'Siap Ditanam ke Database Cloud'}
+            </span>
           </div>
-          <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Pengaturan Backend &amp; Parameter PDM
+          <h1 className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Pengaturan Admin &amp; Penanaman Kode GAS
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Atur URL Web App Google Apps Script, jumlah total santri aktif untuk syarat sampel 30% PDM, serta logo kop dokumen resmi.
+            URL Google Apps Script yang ditanam Admin di sini langsung tersimpan di Database Cloud dan otomatis terbaca oleh seluruh User di perangkat mana pun.
           </p>
         </div>
 
@@ -465,7 +660,7 @@ export function SettingsView({
           className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>Simpan Pengaturan</span>
+          <span>Tanam &amp; Publikasikan</span>
         </button>
       </div>
 
@@ -752,83 +947,194 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Keamanan & Password Akses Portal */}
+      {/* Manajemen Role Admin */}
       <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-emerald-50 text-[#065F46] shrink-0">
-            <ShieldCheck className="w-5 h-5" />
+          <div className="p-2 rounded-lg bg-blue-50 text-[#1E3A8A] shrink-0">
+            <UserPlus className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Keamanan &amp; Password Akses Portal
+              Manajemen Role Admin (Akses Tanam Kode GAS)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {authSource === 'env'
-                ? 'Password akses dikelola secara terpusat melalui Secret Server (SIPM_ACCESS_PASSWORD).'
-                : 'Password diverifikasi di sisi server (hash scrypt). Anda dapat mengganti password akses kapan saja.'}
+              Akun utama <code className="font-mono font-semibold">{BOOTSTRAPPED_ADMIN_EMAIL}</code> selalu memiliki akses Admin. Anda dapat menambahkan UID Firebase staf lain yang boleh mengubah URL GAS pusat.
             </p>
           </div>
         </div>
 
-        {authSource === 'env' ? (
-          <div className="p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900">
-            Password saat ini berasal dari konfigurasi variabel lingkungan <code className="font-mono font-semibold">SIPM_ACCESS_PASSWORD</code>. Untuk menggantinya, perbarui nilai Secret di pengaturan hosting Anda.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {pwStatus && (
-              <div
-                className={`p-3 rounded-lg text-xs font-medium border ${
-                  pwStatus.type === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-red-50 border-red-200 text-red-900'
-                }`}
-              >
-                {pwStatus.message}
-              </div>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Password Saat Ini
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  autoComplete="current-password"
-                  placeholder="Masukkan password saat ini..."
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Password Baru (Min. 6 Karakter)
-                </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Masukkan password baru..."
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
-                />
-              </div>
-            </div>
+        {firebaseUser && (
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
             <div>
-              <button
-                type="button"
-                onClick={() => void handleChangePassword()}
-                disabled={pwSaving}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg cursor-pointer"
-              >
-                {pwSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
-                <span>Perbarui Password Akses</span>
-              </button>
+              <span className="text-slate-500">Akun Admin Aktif: </span>
+              <span className="font-semibold text-slate-900">{firebaseUser.email}</span>
             </div>
+            <div className="font-mono text-[11px] text-slate-600">UID: {firebaseUser.uid}</div>
           </div>
         )}
+
+        {adminActionMsg && (
+          <div
+            className={`p-3 rounded-lg text-xs font-medium border ${
+              adminActionMsg.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-red-50 border-red-200 text-red-900'
+            }`}
+          >
+            {adminActionMsg.text}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            type="text"
+            value={newAdminUid}
+            onChange={(e) => setNewAdminUid(e.target.value)}
+            placeholder="UID Firebase staf..."
+            className="px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+          />
+          <input
+            type="text"
+            value={newAdminLabel}
+            onChange={(e) => setNewAdminLabel(e.target.value)}
+            placeholder="Label / Jabatan (mis. Kepala QA)"
+            className="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+          />
+          <button
+            type="button"
+            onClick={() => void handleAddAdmin()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#1E40AF] rounded-lg cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Tambah Admin</span>
+          </button>
+        </div>
+
+        <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                <th className="py-2.5 px-3">Admin / Jabatan</th>
+                <th className="py-2.5 px-3">UID Firebase</th>
+                <th className="py-2.5 px-3 w-20 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              <tr>
+                <td className="py-2.5 px-3 font-semibold text-slate-900">
+                  Admin Utama ({BOOTSTRAPPED_ADMIN_EMAIL})
+                </td>
+                <td className="py-2.5 px-3 font-mono text-slate-500">Terdaftar Otomatis</td>
+                <td className="py-2.5 px-3 text-center text-slate-400">Tetap</td>
+              </tr>
+              {adminsLoading ? (
+                <tr>
+                  <td colSpan={3} className="py-3 px-3 text-center text-slate-500">
+                    Memuat daftar admin...
+                  </td>
+                </tr>
+              ) : (
+                admins.map((adm) => (
+                  <tr key={adm.uid}>
+                    <td className="py-2.5 px-3 font-medium text-slate-800">{adm.label}</td>
+                    <td className="py-2.5 px-3 font-mono text-slate-600">{adm.uid}</td>
+                    <td className="py-2.5 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveAdmin(adm.uid)}
+                        className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                        title="Hapus akses Admin"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      {/* Keamanan & Password Akses Portal (User) */}
+      {authSource !== 'firebase' && (
+        <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-lg bg-emerald-50 text-[#065F46] shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Keamanan &amp; Password Portal (User)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {authSource === 'env'
+                  ? 'Password akses User dikelola secara terpusat melalui Secret Server (SIPM_ACCESS_PASSWORD).'
+                  : 'Password diverifikasi di sisi server (hash scrypt). Anda dapat mengganti password akses User kapan saja.'}
+              </p>
+            </div>
+          </div>
+
+          {authSource === 'env' ? (
+            <div className="p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900">
+              Password saat ini berasal dari konfigurasi variabel lingkungan <code className="font-mono font-semibold">SIPM_ACCESS_PASSWORD</code>. Untuk menggantinya, perbarui nilai Secret di pengaturan hosting Anda.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {pwStatus && (
+                <div
+                  className={`p-3 rounded-lg text-xs font-medium border ${
+                    pwStatus.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-red-50 border-red-200 text-red-900'
+                  }`}
+                >
+                  {pwStatus.message}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Password Saat Ini
+                  </label>
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    autoComplete="current-password"
+                    placeholder="Masukkan password saat ini..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Password Baru (Min. 6 Karakter)
+                  </label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    placeholder="Masukkan password baru..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+                  />
+                </div>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void handleChangePassword()}
+                  disabled={pwSaving}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg cursor-pointer"
+                >
+                  {pwSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                  <span>Perbarui Password Akses</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </form>
   );
 }

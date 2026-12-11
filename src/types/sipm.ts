@@ -208,3 +208,13 @@ export interface AppSettings {
   tahunPelajaranDefault: string;
   namaUnitDefault: string;
 }
+
+export type UserRole = 'admin' | 'user';
+
+export interface AdminRoleRecord {
+  uid: string;
+  label: string;
+  addedByUid: string;
+  createdAt?: string;
+}
+
