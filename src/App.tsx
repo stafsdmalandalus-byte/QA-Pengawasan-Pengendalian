@@ -19,7 +19,7 @@ import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { CHECKLIST_FORM_CONFIGS, DEFAULT_LOGO_URL, FORM_BY_CODE } from './config/formsCatalog';
 import { SAMPLE_SURVEY_RESPONSES } from './data/sampleData';
-import { auth, googleProvider } from './firebase';
+import { auth, FIREBASE_PROJECT_ID, googleProvider } from './firebase';
 import { AuthSource } from './services/authClient';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -326,6 +326,12 @@ export default function App() {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user') {
         return 'Login Google dibatalkan.';
+      }
+      if (code === 'auth/popup-blocked') {
+        return 'Pop-up login Google diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba lagi.';
+      }
+      if (code === 'auth/unauthorized-domain') {
+        return `Domain "${window.location.hostname}" belum terdaftar di Authorized Domains Firebase Console (project ${FIREBASE_PROJECT_ID}). Login Admin lewat tautan preview AI Studio (ais-pre-...) atau tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`;
       }
       return err instanceof Error ? err.message : 'Gagal verifikasi akun Admin Google.';
     }

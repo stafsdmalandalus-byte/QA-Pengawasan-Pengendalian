@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { signInWithPopup, signOut, User } from 'firebase/auth';
-import { Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, UserCheck } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
+import { Copy, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, UserCheck } from 'lucide-react';
+import { auth, FIREBASE_PROJECT_ID, googleProvider } from '../firebase';
 import {
   authenticatePortal,
   AuthMode,
@@ -33,6 +33,8 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [nonAdminGoogleUser, setNonAdminGoogleUser] = useState<User | null>(null);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
   const handleAdminGoogleLogin = async () => {
     setError(null);
     setNonAdminGoogleUser(null);
+    setUnauthorizedDomain(null);
     setGoogleSubmitting(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
@@ -105,6 +108,16 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user') {
         setError('Login Google dibatalkan.');
+      } else if (code === 'auth/popup-blocked') {
+        setError(
+          'Pop-up login Google diblokir oleh browser. Izinkan pop-up untuk situs ini lalu klik tombol masuk lagi.'
+        );
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname;
+        setUnauthorizedDomain(host);
+        setError(
+          `Domain "${host}" (URL hasil deploy) belum terdaftar di Authorized Domains Firebase Auth.`
+        );
       } else {
         setError(
           err instanceof Error
@@ -114,6 +127,17 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
       }
     } finally {
       setGoogleSubmitting(false);
+    }
+  };
+
+  const handleCopyDomain = async () => {
+    if (!unauthorizedDomain) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedDomain);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2500);
+    } catch {
+      // ignore clipboard errors
     }
   };
 
@@ -157,6 +181,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
             onClick={() => {
               setRoleTab('user');
               setError(null);
+              setUnauthorizedDomain(null);
             }}
             className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               roleTab === 'user'
@@ -171,6 +196,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
             onClick={() => {
               setRoleTab('admin');
               setError(null);
+              setUnauthorizedDomain(null);
             }}
             className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               roleTab === 'admin'
@@ -277,8 +303,39 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-800 space-y-2">
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-900 space-y-2.5">
                 <p>{error}</p>
+                {unauthorizedDomain && (
+                  <div className="pt-1 space-y-2 text-[11px] font-normal text-red-950">
+                    <div className="flex items-center justify-between gap-2 bg-white/90 px-2.5 py-1.5 rounded border border-red-200">
+                      <span className="font-mono break-all">{unauthorizedDomain}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyDomain()}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-red-100 hover:bg-red-200 text-red-900 rounded shrink-0 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedDomain ? 'Tersalin!' : 'Salin'}</span>
+                      </button>
+                    </div>
+                    <p className="leading-relaxed">
+                      <strong>Solusi 1 (Tanpa setting tambahan):</strong> Login Admin lewat link preview/share AI Studio (<span className="font-mono">ais-pre-...</span> / <span className="font-mono">ais-dev-...</span>) untuk menanam URL GAS. Setelah ditanam, semua <strong>User</strong> di URL ini otomatis terhubung.
+                    </p>
+                    <p className="leading-relaxed">
+                      <strong>Solusi 2 (Agar Admin bisa login di URL Deploy ini):</strong> Tambahkan domain di atas ke{' '}
+                      <a
+                        href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold underline text-[#1E3A8A]"
+                      >
+                        <span>Firebase Console → Authorized Domains</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      .
+                    </p>
+                  </div>
+                )}
                 {nonAdminGoogleUser && (
                   <div className="pt-1 space-y-2">
                     <div className="text-[11px] font-mono bg-white/80 px-2 py-1 rounded border border-red-200 break-all">
