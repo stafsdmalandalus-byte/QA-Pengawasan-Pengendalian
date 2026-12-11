@@ -17,13 +17,33 @@ const SETTINGS_KEY = 'sipm_qa_settings_v1';
 const LOCAL_ARCHIVE_KEY = 'sipm_qa_local_archive_v1';
 const LOCAL_SURVEY_KEY = 'sipm_qa_local_survey_v1';
 
+const ENV_DEFAULT_GAS_URL =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_GAS_URL
+    ? String(import.meta.env.VITE_GAS_URL).trim()
+    : '';
+
 export const DEFAULT_SETTINGS: AppSettings = {
-  gasUrl: '',
+  gasUrl: ENV_DEFAULT_GAS_URL,
   totalSantriAktif: 450,
   logoUrl: DEFAULT_LOGO_URL,
   tahunPelajaranDefault: '2026/2027',
   namaUnitDefault: 'Pesantren Islam Internasional Al-Andalus',
 };
+
+export function isAllowedGasUrl(raw: string): boolean {
+  const clean = raw.trim();
+  if (!clean || clean.length > 500) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return false;
+    return (
+      parsed.hostname === 'script.google.com' ||
+      parsed.hostname === 'script.googleusercontent.com'
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function loadSettings(): AppSettings {
   try {
@@ -33,6 +53,7 @@ export function loadSettings(): AppSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      gasUrl: parsed.gasUrl?.trim() || DEFAULT_SETTINGS.gasUrl,
       logoUrl: parsed.logoUrl?.trim() || DEFAULT_LOGO_URL,
       totalSantriAktif:
         Number(parsed.totalSantriAktif) > 0
@@ -46,6 +67,62 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+export async function fetchServerSettings(
+  authToken: string
+): Promise<Partial<AppSettings> | null> {
+  try {
+    const res = await fetch('/api/settings', {
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+      },
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) {
+      return null;
+    }
+    const json = (await res.json()) as {
+      status?: string;
+      data?: Partial<AppSettings>;
+    };
+    if (json.status === 'success' && json.data) {
+      return json.data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveServerSettings(
+  authToken: string,
+  settings: AppSettings
+): Promise<{ serverSynced: boolean; message?: string }> {
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify(settings),
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return { serverSynced: false };
+    }
+    const json = (await res.json()) as { status?: string; message?: string };
+    if (!res.ok || json.status !== 'success') {
+      return {
+        serverSynced: false,
+        message: json.message || 'Gagal menyinkronkan pengaturan ke server.',
+      };
+    }
+    return { serverSynced: true };
+  } catch {
+    return { serverSynced: false };
+  }
 }
 
 export function loadLocalArchive(): ArchiveRecord[] {

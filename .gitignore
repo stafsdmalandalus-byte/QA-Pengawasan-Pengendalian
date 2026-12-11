@@ -7,4 +7,5 @@ coverage/
 .env*
 !.env.example
 .sipm-auth.json
+.sipm-settings.json
 

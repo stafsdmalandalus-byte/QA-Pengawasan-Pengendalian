@@ -16,15 +16,18 @@ import { Form0415 } from './components/forms/Form0415';
 import { Form0416 } from './components/forms/Form0416';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
-import { CHECKLIST_FORM_CONFIGS, FORM_BY_CODE } from './config/formsCatalog';
+import { CHECKLIST_FORM_CONFIGS, DEFAULT_LOGO_URL, FORM_BY_CODE } from './config/formsCatalog';
 import { SAMPLE_SURVEY_RESPONSES } from './data/sampleData';
 import { AuthSource } from './services/authClient';
 import {
   fetchLiveSubmissions,
   fetchLiveSurveyData,
+  fetchServerSettings,
+  isAllowedGasUrl,
   loadLocalArchive,
   loadLocalSurveyResponses,
   loadSettings,
+  saveServerSettings,
   saveSettings,
 } from './services/gasApi';
 import {
@@ -66,11 +69,28 @@ export default function App() {
     });
   };
 
+  const [pendingUrlGas] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get('gas')?.trim() || '';
+      if (raw && isAllowedGasUrl(raw)) {
+        params.delete('gas');
+        const cleanSearch = params.toString();
+        const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+        return raw;
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+    return '';
+  });
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [localArchive, setLocalArchive] = useState<ArchiveRecord[]>(() => loadLocalArchive());
   const [cloudArchive, setCloudArchive] = useState<ArchiveRecord[]>([]);
 
-  const hasInitialGas = settings.gasUrl.trim().length > 0;
+  const hasInitialGas = settings.gasUrl.trim().length > 0 || pendingUrlGas.length > 0;
 
   const [surveyData, setSurveyData] = useState<SurveyResponse[]>([]);
   const [precomputedAnalysis, setPrecomputedAnalysis] = useState<IPAAnalysisSummary | null>(null);
@@ -146,17 +166,57 @@ export default function App() {
     }
   }, []);
 
-  // Automatically load data ONLY after authentication succeeds
+  // Automatically load shared server settings & live data ONLY after authentication succeeds
   useEffect(() => {
     if (!authToken) return;
-    setLocalArchive(loadLocalArchive());
-    if (settings.gasUrl.trim()) {
-      void syncLiveFromGas(settings.gasUrl);
-    } else {
-      const localExtra = loadLocalSurveyResponses();
-      setSurveyData([...localExtra, ...SAMPLE_SURVEY_RESPONSES]);
-      setSurveySyncStatus('demo');
+    let cancelled = false;
+
+    async function hydrateAndSync() {
+      setLocalArchive(loadLocalArchive());
+      const local = loadSettings();
+      let effective: AppSettings = pendingUrlGas
+        ? { ...local, gasUrl: pendingUrlGas }
+        : local;
+
+      if (authSource !== 'static' && authToken) {
+        const serverData = await fetchServerSettings(authToken);
+        if (cancelled) return;
+        if (serverData) {
+          effective = {
+            ...effective,
+            gasUrl: pendingUrlGas || serverData.gasUrl?.trim() || effective.gasUrl,
+            totalSantriAktif:
+              Number(serverData.totalSantriAktif) > 0
+                ? Number(serverData.totalSantriAktif)
+                : effective.totalSantriAktif,
+            logoUrl: serverData.logoUrl?.trim() || effective.logoUrl || DEFAULT_LOGO_URL,
+            tahunPelajaranDefault:
+              serverData.tahunPelajaranDefault?.trim() || effective.tahunPelajaranDefault,
+            namaUnitDefault: serverData.namaUnitDefault?.trim() || effective.namaUnitDefault,
+          };
+          if (pendingUrlGas || (!serverData.gasUrl?.trim() && effective.gasUrl.trim())) {
+            void saveServerSettings(authToken, effective);
+          }
+        }
+      }
+
+      if (cancelled) return;
+      setSettings(effective);
+      saveSettings(effective);
+
+      if (effective.gasUrl.trim()) {
+        void syncLiveFromGas(effective.gasUrl);
+      } else {
+        const localExtra = loadLocalSurveyResponses();
+        setSurveyData([...localExtra, ...SAMPLE_SURVEY_RESPONSES]);
+        setSurveySyncStatus('demo');
+      }
     }
+
+    void hydrateAndSync();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken]);
 
@@ -197,10 +257,16 @@ export default function App() {
     }
   }, [settings.gasUrl, syncLiveFromGas]);
 
-  const handleSaveSettings = (next: AppSettings) => {
+  const handleSaveSettings = async (
+    next: AppSettings
+  ): Promise<{ serverSynced: boolean; message?: string }> => {
     setSettings(next);
     saveSettings(next);
     void syncLiveFromGas(next.gasUrl);
+    if (authToken && authSource !== 'static') {
+      return saveServerSettings(authToken, next);
+    }
+    return { serverSynced: false };
   };
 
   const handleNavigate = (view: NavView) => {

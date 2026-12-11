@@ -11,6 +11,8 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const AUTH_STORE_PATH = path.resolve(__dirname, '.sipm-auth.json');
+const SETTINGS_STORE_PATH = path.resolve(__dirname, '.sipm-settings.json');
+const TMP_SETTINGS_STORE_PATH = '/tmp/.sipm-settings.json';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const RATE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_FAILED_ATTEMPTS = 8;
@@ -98,6 +100,117 @@ function saveClaimedRecord(record: ClaimedAuthRecord): void {
       });
     } catch {
       // Keep in-memory record if filesystem is read-only
+    }
+  }
+}
+
+interface SharedSettingsRecord {
+  gasUrl: string;
+  totalSantriAktif: number;
+  logoUrl: string;
+  tahunPelajaranDefault: string;
+  namaUnitDefault: string;
+  updatedAt: string;
+}
+
+let memorySettingsRecord: SharedSettingsRecord | null = null;
+
+function getEnvGasUrl(): string {
+  return (process.env.SIPM_GAS_URL || process.env.VITE_GAS_URL || '').trim();
+}
+
+function isValidGasUrl(raw: string): boolean {
+  const clean = raw.trim();
+  if (!clean) return true;
+  if (clean.length > 500) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return false;
+    return (
+      parsed.hostname === 'script.google.com' ||
+      parsed.hostname === 'script.googleusercontent.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isValidLogoUrl(raw: string): boolean {
+  const clean = raw.trim();
+  if (!clean) return true;
+  if (clean.length > 1_500_000) return false;
+  if (clean.startsWith('/') && !clean.startsWith('//')) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(clean)) return true;
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function normalizeSettingsRecord(input: Partial<SharedSettingsRecord>): SharedSettingsRecord {
+  const envGas = getEnvGasUrl();
+  const rawGas = typeof input.gasUrl === 'string' && isValidGasUrl(input.gasUrl) ? input.gasUrl.trim() : '';
+  const rawLogo = typeof input.logoUrl === 'string' && isValidLogoUrl(input.logoUrl) ? input.logoUrl.trim() : '';
+  const total = Number(input.totalSantriAktif);
+  return {
+    gasUrl: rawGas || envGas,
+    totalSantriAktif: Number.isFinite(total) && total >= 1 && total <= 100000 ? Math.round(total) : 450,
+    logoUrl: rawLogo,
+    tahunPelajaranDefault:
+      typeof input.tahunPelajaranDefault === 'string' && input.tahunPelajaranDefault.trim()
+        ? input.tahunPelajaranDefault.trim().slice(0, 50)
+        : '2026/2027',
+    namaUnitDefault:
+      typeof input.namaUnitDefault === 'string' && input.namaUnitDefault.trim()
+        ? input.namaUnitDefault.trim().slice(0, 160)
+        : 'Pesantren Islam Internasional Al-Andalus',
+    updatedAt: typeof input.updatedAt === 'string' ? input.updatedAt : '',
+  };
+}
+
+function readSettingsFromPath(filePath: string): SharedSettingsRecord | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<SharedSettingsRecord>;
+    return normalizeSettingsRecord(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function loadServerSettings(): SharedSettingsRecord {
+  if (memorySettingsRecord) return normalizeSettingsRecord(memorySettingsRecord);
+  const fromWorkspace = readSettingsFromPath(SETTINGS_STORE_PATH);
+  if (fromWorkspace) {
+    memorySettingsRecord = fromWorkspace;
+    return fromWorkspace;
+  }
+  const fromTmp = readSettingsFromPath(TMP_SETTINGS_STORE_PATH);
+  if (fromTmp) {
+    memorySettingsRecord = fromTmp;
+    return fromTmp;
+  }
+  return normalizeSettingsRecord({});
+}
+
+function saveServerSettingsFile(record: SharedSettingsRecord): void {
+  memorySettingsRecord = record;
+  try {
+    fs.writeFileSync(SETTINGS_STORE_PATH, JSON.stringify(record, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    try {
+      fs.writeFileSync(TMP_SETTINGS_STORE_PATH, JSON.stringify(record, null, 2), {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+    } catch {
+      // Keep in-memory settings if filesystem is read-only
     }
   }
 }
@@ -251,7 +364,7 @@ function recordFailedAttempt(ip: string): void {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/auth/status', (req: Request, res: Response) => {
     const envPass = getEnvPasscode();
@@ -395,6 +508,49 @@ async function startServer() {
       revokedJtis.add(session.jti);
     }
     res.json({ status: 'success' });
+  });
+
+  app.get('/api/settings', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
+    const current = loadServerSettings();
+    res.json({
+      status: 'success',
+      data: current,
+    });
+  });
+
+  app.put('/api/settings', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Partial<SharedSettingsRecord>;
+    const gasUrl = typeof body.gasUrl === 'string' ? body.gasUrl.trim() : '';
+    if (!isValidGasUrl(gasUrl)) {
+      res.status(400).json({
+        status: 'error',
+        message:
+          'URL Google Apps Script harus diawali https://script.google.com/ atau https://script.googleusercontent.com/.',
+      });
+      return;
+    }
+
+    const logoUrl = typeof body.logoUrl === 'string' ? body.logoUrl.trim() : '';
+    if (!isValidLogoUrl(logoUrl)) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Format URL/gambar logo tidak valid.',
+      });
+      return;
+    }
+
+    const saved = normalizeSettingsRecord({
+      ...body,
+      gasUrl,
+      logoUrl,
+      updatedAt: new Date().toISOString(),
+    });
+    saveServerSettingsFile(saved);
+
+    res.json({
+      status: 'success',
+      data: saved,
+    });
   });
 
   if (process.env.NODE_ENV !== 'production') {

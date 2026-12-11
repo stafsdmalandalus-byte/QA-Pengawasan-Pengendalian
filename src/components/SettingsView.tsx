@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Copy,
   KeyRound,
+  Link2,
   Loader2,
   RotateCcw,
   Save,
@@ -13,13 +14,17 @@ import {
 } from 'lucide-react';
 import { DEFAULT_LOGO_URL } from '../config/formsCatalog';
 import { AuthSource, changePortalPassword } from '../services/authClient';
-import { fetchLiveSubmissions, fetchLiveSurveyData } from '../services/gasApi';
+import {
+  fetchLiveSubmissions,
+  fetchLiveSurveyData,
+  isAllowedGasUrl,
+} from '../services/gasApi';
 import { AppSettings } from '../types/sipm';
 import { BrandLogo } from './BrandLogo';
 
 interface SettingsViewProps {
   settings: AppSettings;
-  onSaveSettings: (next: AppSettings) => void;
+  onSaveSettings: (next: AppSettings) => Promise<{ serverSynced: boolean; message?: string }>;
   authToken: string | null;
   authSource: AuthSource;
 }
@@ -233,10 +238,20 @@ export function SettingsView({
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl);
   const [tahunPelajaranDefault, setTahunPelajaranDefault] = useState(settings.tahunPelajaranDefault);
 
-  const [savedNotice, setSavedNotice] = useState(false);
+  useEffect(() => {
+    setGasUrl(settings.gasUrl);
+    setTotalSantriAktif(settings.totalSantriAktif);
+    setLogoUrl(settings.logoUrl);
+    setTahunPelajaranDefault(settings.tahunPelajaranDefault);
+  }, [settings]);
+
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsResult | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -275,17 +290,39 @@ export function SettingsView({
 
   const targetMin30 = Math.ceil((Number(totalSantriAktif) || 0) * 0.3);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveSettings({
-      ...settings,
-      gasUrl: gasUrl.trim(),
-      totalSantriAktif: Math.max(1, Number(totalSantriAktif) || 450),
-      logoUrl: logoUrl.trim() || DEFAULT_LOGO_URL,
-      tahunPelajaranDefault: tahunPelajaranDefault.trim() || '2026/2027',
-    });
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 4500);
+    setSavedNotice(null);
+    setSaveError(null);
+    const cleanGas = gasUrl.trim();
+    if (cleanGas && !isAllowedGasUrl(cleanGas)) {
+      setSaveError(
+        'URL Google Apps Script harus berupa tautan HTTPS yang valid dari script.google.com atau script.googleusercontent.com.'
+      );
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = await onSaveSettings({
+        ...settings,
+        gasUrl: cleanGas,
+        totalSantriAktif: Math.max(1, Number(totalSantriAktif) || 450),
+        logoUrl: logoUrl.trim() || DEFAULT_LOGO_URL,
+        tahunPelajaranDefault: tahunPelajaranDefault.trim() || '2026/2027',
+      });
+      if (result.message) {
+        setSaveError(result.message);
+      }
+      setSavedNotice(
+        result.serverSynced
+          ? 'Pengaturan disimpan ke server & perangkat ini. Perangkat lain yang membuka portal akan otomatis membaca URL GAS yang sama.'
+          : 'Pengaturan disimpan di perangkat ini dan aplikasi langsung menyinkronkan data Google Apps Script.'
+      );
+      window.setTimeout(() => setSavedNotice(null), 6000);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleUploadLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -386,6 +423,19 @@ export function SettingsView({
     }
   };
 
+  const handleCopyShareLink = async () => {
+    const cleanUrl = gasUrl.trim();
+    if (!cleanUrl || !isAllowedGasUrl(cleanUrl)) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?gas=${encodeURIComponent(cleanUrl)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShareLink(true);
+      window.setTimeout(() => setCopiedShareLink(false), 3000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const hasUnsavedGasUrl = gasUrl.trim() !== settings.gasUrl.trim();
   const surveyPreviewUrl = gasUrl.trim()
     ? `${gasUrl.trim()}${gasUrl.trim().includes('?') ? '&' : '?'}action=getSurveyData&hubungan=ALL`
@@ -396,7 +446,10 @@ export function SettingsView({
       <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="text-xs font-medium text-slate-500">
-            Konfigurasi Sistem · Penyimpanan Lokal (localStorage)
+            Konfigurasi Sistem ·{' '}
+            {authSource === 'static'
+              ? 'Penyimpanan Lokal Browser'
+              : 'Tersinkron ke Server (Lintas Perangkat)'}
           </div>
           <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Pengaturan Backend &amp; Parameter PDM
@@ -408,9 +461,10 @@ export function SettingsView({
 
         <button
           type="submit"
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Save className="w-4 h-4" />
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           <span>Simpan Pengaturan</span>
         </button>
       </div>
@@ -418,9 +472,14 @@ export function SettingsView({
       {savedNotice && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 text-sm font-medium">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>
-            Pengaturan disimpan. Aplikasi langsung menarik data asli terbaru dari Google Apps Script untuk Dashboard &amp; Form 04.16.
-          </span>
+          <span>{savedNotice}</span>
+        </div>
+      )}
+
+      {saveError && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-lg border border-red-200 bg-red-50 text-red-900 text-sm font-medium">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{saveError}</span>
         </div>
       )}
 
@@ -456,9 +515,10 @@ export function SettingsView({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] disabled:opacity-60 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Save className="w-3.5 h-3.5" />
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               <span>Simpan &amp; Sinkronkan</span>
             </button>
           </div>
@@ -466,6 +526,25 @@ export function SettingsView({
             <p className="mt-1.5 text-xs font-semibold text-amber-700">
               URL berubah dan belum disimpan — klik &ldquo;Simpan &amp; Sinkronkan&rdquo; agar Dashboard &amp; Form 04.16 menarik data dari URL ini.
             </p>
+          )}
+          {gasUrl.trim() && isAllowedGasUrl(gasUrl.trim()) && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => void handleCopyShareLink()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-[#065F46] bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-md cursor-pointer"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>
+                  {copiedShareLink
+                    ? 'Tautan Siap Pakai Tersalin!'
+                    : 'Salin Tautan Portal Siap Pakai (untuk Device Lain)'}
+                </span>
+              </button>
+              <span className="text-slate-500">
+                Atau atur secret <code className="font-mono font-semibold text-slate-700">SIPM_GAS_URL</code> agar tetap terbaca meski server di-deploy ulang.
+              </span>
+            </div>
           )}
           {surveyPreviewUrl && (
             <div className="mt-1.5 text-[11px] text-slate-500">
