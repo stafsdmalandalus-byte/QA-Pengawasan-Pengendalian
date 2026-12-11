@@ -100,35 +100,46 @@ function generateAutoConclusion(analysis: IPAAnalysisSummary): {
 } {
   if (analysis.totalResponden === 0 || analysis.items.length === 0) {
     return {
-      kesimpulan: 'Belum ada data responden yang tersedia untuk dianalisis pada periode ini.',
-      rekomendasi: 'Tarik data survei dari Google Sheets atau pastikan responden telah mengisi kuesioner Form 04.15.',
+      kesimpulan:
+        'Tingkat Kepuasan Keseluruhan (Skor Rata-Rata): -\n' +
+        'Area yang Perlu Dipertahankan (Temuan Kuadran I): -\n' +
+        'Area yang Perlu Diperbaiki (Temuan Kuadran IV): -',
+      rekomendasi:
+        'Evaluasi dan Perbaikan Prioritas Utama: Fokus pada peningkatan aspek yang masuk kuadran IV.\n' +
+        'Pemeliharaan Kualitas: Pertahankan dan tingkatkan area yang sudah berkinerja baik (Kuadran I).\n' +
+        'Optimalisasi Sumber Daya: Tinjau kembali alokasi pada kuadran II dan III.\n' +
+        'Monitoring dan Tindak Lanjut Berkala: Lakukan evaluasi rutin setiap semester untuk memastikan perbaikan berkelanjutan.',
     };
   }
 
   const q1 = analysis.byQuadrant.I;
   const q4 = analysis.byQuadrant.IV;
 
-  const q1Nums = q1.map((i) => `#${i.no}`).join(', ') || '-';
-  const q4Nums = q4.map((i) => `#${i.no}`).join(', ') || '-';
+  const q1Summary =
+    q1.length > 0
+      ? q1.map((i) => `#${i.no} ${i.pernyataan}`).join('; ')
+      : 'Belum ada item pada Kuadran I';
+  const q4Summary =
+    q4.length > 0
+      ? q4.map((i) => `#${i.no} ${i.pernyataan}`).join('; ')
+      : 'Tidak ada item prioritas perbaikan pada Kuadran IV';
 
   const kesimpulan =
-    `Berdasarkan rekapitulasi ${analysis.totalResponden} responden, rata-rata tingkat kepuasan pelanggan (X) sebesar ${analysis.grandMeanX.toFixed(2)} dan rata-rata tingkat kepentingan (Y) sebesar ${analysis.grandMeanY.toFixed(2)} (skala 1–5). ` +
-    `Terdapat ${q1.length} indikator berada di Kuadran I — Pertahankan Kualitas (${q1Nums}), yang menunjukkan kekuatan utama layanan pesantren. ` +
-    `Sementara itu, terdapat ${q4.length} indikator berada di Kuadran IV — Perbaikan Prioritas Utama (${q4Nums}) yang memiliki tingkat kepentingan tinggi namun kepuasannya masih di bawah rata-rata.`;
+    `Tingkat Kepuasan Keseluruhan (Skor Rata-Rata): Kepuasan (X̄) = ${analysis.grandMeanX.toFixed(2)} | Kepentingan (Ȳ) = ${analysis.grandMeanY.toFixed(2)} (${analysis.totalResponden} responden)\n` +
+    `Area yang Perlu Dipertahankan (Temuan Kuadran I): ${q1Summary}\n` +
+    `Area yang Perlu Diperbaiki (Temuan Kuadran IV): ${q4Summary}`;
 
-  const q4Bullets =
+  const q4Detail =
     q4.length > 0
-      ? q4
-          .map(
-            (item, idx) =>
-              `${idx + 1}. [Item #${item.no} — ${item.dimensi}] ${item.pernyataan} (Kepuasan ${item.avgKepuasan.toFixed(2)} vs Kepentingan ${item.avgKepentingan.toFixed(2)}).`
-          )
-          .join('\n')
-      : 'Seluruh indikator berkepentingan tinggi telah melampaui rata-rata kepuasan. Pertahankan konsistensi mutu layanan.';
+      ? `\nCatatan Item Kuadran IV: ${q4.map((i) => `#${i.no} (${i.avgKepuasan.toFixed(2)}/${i.avgKepentingan.toFixed(2)})`).join(', ')}.`
+      : '';
 
   const rekomendasi =
-    `Fokus Rencana Tindak Lanjut Manajemen Mutu (Prioritas Kuadran IV):\n${q4Bullets}\n\n` +
-    `Pertahankan standar layanan prima pada indikator Kuadran I (${q1Nums}) serta lakukan evaluasi efektivitas sumber daya secara berkala pada indikator Kuadran II.`;
+    'Evaluasi dan Perbaikan Prioritas Utama: Fokus pada peningkatan aspek yang masuk kuadran IV.\n' +
+    'Pemeliharaan Kualitas: Pertahankan dan tingkatkan area yang sudah berkinerja baik (Kuadran I).\n' +
+    'Optimalisasi Sumber Daya: Tinjau kembali alokasi pada kuadran II dan III.\n' +
+    'Monitoring dan Tindak Lanjut Berkala: Lakukan evaluasi rutin setiap semester untuk memastikan perbaikan berkelanjutan.' +
+    q4Detail;
 
   return { kesimpulan, rekomendasi };
 }
@@ -301,6 +312,12 @@ export function Form0416({
 
   const isLoading = surveySyncStatus === 'loading' || manualRefreshing || filterLoading;
   const quadrantOrder: IPAQuadrant[] = ['I', 'II', 'III', 'IV'];
+  const quadrantDescriptions: Record<IPAQuadrant, { deskripsi: string; tindakLanjut: string }> = {
+    I: { deskripsi: 'Penting & Kinerja Baik', tindakLanjut: 'Pertahankan Kualitas' },
+    II: { deskripsi: 'Tidak Penting & Kinerja Baik', tindakLanjut: 'Evaluasi Alokasi Sumber Daya' },
+    III: { deskripsi: 'Tidak Penting & Kinerja Kurang', tindakLanjut: 'Prioritas Rendah' },
+    IV: { deskripsi: 'Penting & Kinerja Kurang', tindakLanjut: 'Perbaikan Prioritas Utama' },
+  };
 
   const buildDocPayload = (): DocExportPayload => ({
     action: 'exportToGoogleDoc',
@@ -310,79 +327,69 @@ export function Form0416({
     tanggalTerbit: catalog.tanggalTerbit,
     halaman: catalog.halaman,
     metaFields: [
-      { label: 'Periode Evaluasi', value: periode },
-      { label: 'Filter Kategori Responden', value: hubunganFilter === 'ALL' ? 'Semua Responden' : hubunganFilter },
+      { label: 'Periode Evaluasi (bulan/tahun)', value: periode },
       {
-        label: 'Jumlah Responden & Kecukupan Sampel PDM',
-        value: `${analysis.totalResponden} responden (${samplePercent.toFixed(1)}% dari ${settings.totalSantriAktif} santri aktif — ${isSampleSufficient ? 'MEMENUHI SYARAT ≥ 30%' : `BELUM MEMENUHI TARGET MIN. ${targetMinSampel}`})`,
+        label: 'Jumlah Responden',
+        value:
+          hubunganFilter === 'ALL'
+            ? String(analysis.totalResponden)
+            : `${analysis.totalResponden} (${hubunganFilter})`,
       },
-      {
-        label: 'Grand Mean IPA',
-        value: `Rata-rata Kepuasan (X) = ${analysis.grandMeanX.toFixed(2)} | Rata-rata Kepentingan (Y) = ${analysis.grandMeanY.toFixed(2)}`,
-      },
+      { label: 'Tanggal Rekap', value: formatIndonesianDate() },
     ],
     sections: [
       {
         type: 'table',
-        title: 'Tabel 1. Rekapitulasi 16 Pernyataan Evaluasi Persepsi Pelanggan',
-        headers: ['No', 'Dimensi', 'Pernyataan', 'Kepuasan (X)', 'Kepentingan (Y)', 'Gap', 'Kuadran'],
+        title: 'Tabel Rekapitulasi Tingkat Kepentingan dan Kinerja',
+        headers: [
+          'No',
+          'Pernyataan',
+          'Rata-rata Kepentingan',
+          'Rata-rata Kinerja',
+          'Kuadran IPA',
+          'Kesimpulan',
+        ],
         rows: analysis.items.map((it) => [
           String(it.no),
-          it.dimensi,
           it.pernyataan,
-          it.avgKepuasan.toFixed(2),
           it.avgKepentingan.toFixed(2),
-          it.gap > 0 ? `+${it.gap.toFixed(2)}` : it.gap.toFixed(2),
+          it.avgKepuasan.toFixed(2),
           `Kuadran ${it.kuadran}`,
+          it.kuadranLabel,
         ]),
-        colAligns: ['center', 'left', 'left', 'right', 'right', 'right', 'center'],
-        footerRow: [
-          '',
-          '',
-          'RATA-RATA KESELURUHAN (GRAND MEAN)',
-          analysis.grandMeanX.toFixed(2),
-          analysis.grandMeanY.toFixed(2),
-          (analysis.grandMeanX - analysis.grandMeanY).toFixed(2),
-          '-',
-        ],
+        colAligns: ['center', 'left', 'center', 'center', 'center', 'left'],
       },
       {
         type: 'table',
-        title: 'Tabel 2. Ringkasan Pemetaan Kuadran IPA (Kuadran I s.d. IV)',
-        headers: ['Kuadran', 'Strategi Mutu', 'Jumlah Item', 'Nomor Pernyataan'],
+        title: 'Rekapitulasi Kuadran IPA:',
+        headers: ['Kuadran', 'Deskripsi', 'Jumlah Pernyataan', 'Tindak Lanjut'],
         rows: quadrantOrder.map((q) => [
           `Kuadran ${q}`,
-          QUADRANT_META[q].shortLabel,
+          quadrantDescriptions[q].deskripsi,
           String(analysis.quadrantCounts[q]),
-          analysis.byQuadrant[q].map((it) => `#${it.no}`).join(', ') || '-',
+          quadrantDescriptions[q].tindakLanjut,
         ]),
-        colAligns: ['center', 'left', 'center', 'left'],
+        colAligns: ['left', 'left', 'center', 'left'],
       },
       {
         type: 'text',
-        title: 'Kesimpulan Umum',
+        title: 'Kesimpulan Umum:',
         content: kesimpulanUmum,
+        plain: true,
       },
       {
         type: 'text',
-        title: 'Rekomendasi Tindak Lanjut Manajemen',
+        title: 'Rekomendasi Tindak Lanjut:',
         content: rekomendasiTindakLanjut,
+        plain: true,
       },
     ],
-    summaryLines: [
-      `Sumber Data: ${isLiveSurveyData ? 'Live Google Sheets' : 'Data Sampel / Input Lokal'} · Total Responden: ${analysis.totalResponden}`,
-      `Syarat PDM Rev-01 (Minimal 30% Santri Aktif = ${targetMinSampel} responden): ${isSampleSufficient ? 'TERPENUHI' : 'BELUM TERPENUHI'} (${samplePercent.toFixed(1)}%)`,
-      `Grand Mean Kepuasan (X) = ${analysis.grandMeanX.toFixed(2)} | Grand Mean Kepentingan (Y) = ${analysis.grandMeanY.toFixed(2)} | Item Prioritas Utama (Kuadran IV) = ${analysis.quadrantCounts.IV} item`,
-    ],
+    summaryLines: [],
+    signatureStyle: 'open',
     signatures: [
-      { roleLabel: 'Disiapkan oleh,', position: 'Kabid. Litbang', name: kabidLitbang },
-      { roleLabel: 'Diperiksa oleh,', position: 'Kepala Quality Assurance', name: kepalaQA },
-      {
-        roleLabel: 'Diketahui oleh,',
-        position: 'Mudir Aam',
-        name: mudirAam,
-        dateLocation: `Bogor, ${formatIndonesianDate()}`,
-      },
+      { roleLabel: 'Disiapkan,', position: 'Kabid. Litbang', name: kabidLitbang },
+      { roleLabel: 'Diperiksa,', position: 'Kepala Quality Assurance', name: kepalaQA },
+      { roleLabel: 'Diketahui,', position: 'Mudir Aam', name: mudirAam },
     ],
     fileNameSuffix: `IPA_${periode.replace(/\//g, '-')}`,
     periode,

@@ -202,6 +202,22 @@ export async function exportFormToGoogleDoc(
           rows,
         };
       }
+      if (sec.type === 'formula') {
+        const lines: string[] = [];
+        if (sec.lines) lines.push(...sec.lines);
+        if (sec.threeColBox) {
+          lines.push(sec.threeColBox.left, sec.threeColBox.center, sec.threeColBox.rightTitle, ...sec.threeColBox.rightLines);
+        }
+        if (sec.tableTitle) lines.push(sec.tableTitle);
+        if (sec.tableRows) {
+          lines.push(...sec.tableRows.map((r) => r.join(' | ')));
+        }
+        if (sec.footnote) lines.push(sec.footnote);
+        return {
+          heading: sec.tableTitle || 'Keterangan & Rumus Penilaian',
+          notes: lines.join('\n'),
+        };
+      }
       return {
         heading: sec.title || '',
         notes: sec.content,

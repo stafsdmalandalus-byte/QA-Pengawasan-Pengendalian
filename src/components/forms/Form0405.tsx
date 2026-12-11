@@ -2,10 +2,9 @@ import { Fragment, useState } from 'react';
 import {
   FORM_0405_GROUPS,
   FORM_BY_CODE,
-  formatIndonesianDate,
   getStandardPredicate,
 } from '../../config/formsCatalog';
-import { AppSettings, DocExportPayload, NavView } from '../../types/sipm';
+import { AppSettings, DocExportPayload, DocTableCell, NavView } from '../../types/sipm';
 import { FormShell } from '../FormShell';
 
 const TOTAL_ITEMS = FORM_0405_GROUPS.reduce((acc, g) => acc + g.items.length, 0); // 27
@@ -36,15 +35,48 @@ export function Form0405({ settings, onNavigate, onArchiveUpdated }: Form0405Pro
   const predikat = getStandardPredicate(persentase);
 
   const buildDocPayload = (): DocExportPayload => {
+    const styledRows: (string | DocTableCell)[][] = [];
     const tableRows: string[][] = [];
     let idx = 0;
+
     for (const grp of FORM_0405_GROUPS) {
       tableRows.push([`${grp.code}. ${grp.title}`, '__SPAN__', '__SPAN__', '__SPAN__']);
-      for (const item of grp.items) {
-        tableRows.push([String(idx + 1), item, String(scores[idx]), notes[idx] || '-']);
+      const count = grp.items.length;
+      grp.items.forEach((item, itemPos) => {
+        const s = scores[idx];
+        const rowCells: (string | DocTableCell)[] = [];
+        if (itemPos === 0) {
+          rowCells.push({ text: `${grp.code}.`, align: 'center', bold: true });
+          rowCells.push({ text: `${grp.title} :`, rowSpan: count, bold: true });
+        } else {
+          rowCells.push({ text: '' });
+        }
+        rowCells.push({ text: item });
+        rowCells.push({ text: s === 4 ? 'X' : '', align: 'center', bold: true });
+        rowCells.push({ text: s === 3 ? 'X' : '', align: 'center', bold: true });
+        rowCells.push({ text: s === 2 ? 'X' : '', align: 'center', bold: true });
+        rowCells.push({ text: s === 1 ? 'X' : '', align: 'center', bold: true });
+        rowCells.push({ text: s === 0 ? 'X' : '', align: 'center', bold: true });
+        rowCells.push({ text: notes[idx] || '' });
+
+        styledRows.push(rowCells);
+        tableRows.push([String(idx + 1), item, String(s), notes[idx] || '-']);
         idx++;
-      }
+      });
     }
+
+    styledRows.push([
+      { text: '' },
+      { text: '' },
+      { text: 'JUMLAH', bold: true },
+      {
+        text: `${totalSkor} / ${MAX_SCORE} (${persentase.toFixed(1)}%)`,
+        colSpan: 5,
+        align: 'center',
+        bold: true,
+      },
+      { text: predikat, bold: true },
+    ]);
 
     return {
       action: 'exportToGoogleDoc',
@@ -53,40 +85,64 @@ export function Form0405({ settings, onNavigate, onArchiveUpdated }: Form0405Pro
       revisi: catalog.revisi,
       tanggalTerbit: catalog.tanggalTerbit,
       halaman: catalog.halaman,
+      metaLayout: 'boxed-1col',
       metaFields: [
         { label: 'Tahun Pelajaran', value: tahunPelajaran },
         { label: 'Nama Guru', value: namaGuru },
         { label: 'Nama Sekolah', value: namaSekolah },
       ],
+      introBlock: {
+        lines: [
+          'Petunjuk : Berilah tanda silang (X) pada kolom yang tersedia sesuai dengan Supervisi Saudara',
+        ],
+      },
       sections: [
         {
           type: 'table',
-          title: 'Instrumen Supervisi Administrasi Guru (27 Komponen — Buku Kerja 1 s.d. 4)',
-          headers: ['No', 'Komponen Administrasi Guru', 'Skor (0–4)', 'Keterangan'],
+          compact: true,
+          headers: ['No', 'Kode', 'Aspek yang dinilai', '4', '3', '2', '1', '0', 'Keterangan'],
+          headerRows: [
+            [
+              { label: 'No', rowSpan: 2 },
+              { label: 'Kode', rowSpan: 2 },
+              { label: 'Aspek yang dinilai', rowSpan: 2 },
+              { label: 'Skor Perolehan', colSpan: 5 },
+              { label: 'Keterangan', rowSpan: 2 },
+            ],
+            [
+              { label: '4' },
+              { label: '3' },
+              { label: '2' },
+              { label: '1' },
+              { label: '0' },
+            ],
+          ],
           rows: tableRows,
-          colAligns: ['center', 'left', 'center', 'left'],
-          footerRow: ['', 'JUMLAH SKOR / PERSENTASE', `${totalSkor} / ${MAX_SCORE}`, `${persentase.toFixed(1)}% (${predikat})`],
+          styledRows,
+          colAligns: ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'left'],
+        },
+        {
+          type: 'formula',
+          tableTitle: 'Keterangan :',
+          tableRows: [
+            ['86 % - 100 %', '= baik sekali'],
+            ['71 % - 85 %', '= baik'],
+            ['55 % - 70 %', '= cukup'],
+            ['< 55 %', '= kurang'],
+          ],
         },
         {
           type: 'text',
-          title: 'Kesimpulan & Pembinaan',
+          title: 'Kesimpulan:',
           content: kesimpulan,
         },
       ],
-      summaryLines: [
-        `Jumlah Skor = ${totalSkor} dari skor maksimal ${MAX_SCORE} (27 item × 4)`,
-        `Persentase = (Jumlah Skor / 108) × 100% = ${persentase.toFixed(1)}% — Predikat: ${predikat}`,
-        'Kriteria Predikat: 86–100% (Baik Sekali) | 71–85% (Baik) | 55–70% (Cukup) | < 55% (Kurang)',
-      ],
+      summaryLines: [],
       signatures: [
-        { roleLabel: 'Supervisor,', position: 'Kepala Sekolah', name: kepalaSekolah },
-        {
-          roleLabel: 'Guru yang Disupervisi,',
-          position: 'Guru Mata Pelajaran',
-          name: namaGuru,
-          dateLocation: `Bogor, ${formatIndonesianDate()}`,
-        },
+        { roleLabel: '', position: 'Kepala Sekolah', name: kepalaSekolah },
+        { roleLabel: '', position: 'Guru yang Disupervisi', name: namaGuru },
       ],
+      signatureStyle: 'boxed',
       fileNameSuffix: `${(namaGuru || 'Guru').replace(/\s+/g, '_')}_${tahunPelajaran.replace(/\//g, '-')}`,
       periode: tahunPelajaran,
       ringkasan: `${namaGuru || 'Guru'} · Skor ${totalSkor}/108 (${persentase.toFixed(1)}% — ${predikat})`,
@@ -160,7 +216,7 @@ export function Form0405({ settings, onNavigate, onArchiveUpdated }: Form0405Pro
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500">
-              Skala 0 = Tidak Ada · 1 = Kurang · 2 = Cukup · 3 = Baik · 4 = Sangat Baik
+              Skor Perolehan (4 · 3 · 2 · 1 · 0) — 86–100% Baik Sekali · 71–85% Baik · 55–70% Cukup · &lt;55% Kurang
             </div>
           </div>
         </div>
@@ -170,7 +226,7 @@ export function Form0405({ settings, onNavigate, onArchiveUpdated }: Form0405Pro
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Buku Kerja 1 s.d. 4 (27 Komponen)</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Pilih skor 0 sampai 4 untuk setiap dokumen administrasi guru.</p>
+              <p className="text-xs text-slate-500 mt-0.5">Pilih skor perolehan (4, 3, 2, 1, atau 0) sesuai kondisi dokumen guru.</p>
             </div>
             <button
               type="button"
@@ -185,8 +241,8 @@ export function Form0405({ settings, onNavigate, onArchiveUpdated }: Form0405Pro
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                   <th className="py-2.5 px-4 w-12 text-center">No</th>
-                  <th className="py-2.5 px-4">Dokumen Administrasi</th>
-                  <th className="py-2.5 px-4 w-52 text-center">Skor (0–4)</th>
+                  <th className="py-2.5 px-4">Aspek yang dinilai</th>
+                  <th className="py-2.5 px-4 w-52 text-center">Skor Perolehan (4–0)</th>
                   <th className="py-2.5 px-4 w-56">Keterangan</th>
                 </tr>
               </thead>
@@ -208,7 +264,7 @@ export function Form0405({ settings, onNavigate, onArchiveUpdated }: Form0405Pro
                           <td className="py-2.5 px-4 text-slate-800 text-xs sm:text-sm">{item}</td>
                           <td className="py-2.5 px-4 text-center">
                             <div className="inline-flex items-center gap-1">
-                              {[0, 1, 2, 3, 4].map((val) => (
+                              {[4, 3, 2, 1, 0].map((val) => (
                                 <button
                                   key={val}
                                   type="button"

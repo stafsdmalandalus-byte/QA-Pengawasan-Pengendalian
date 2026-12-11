@@ -170,28 +170,43 @@ export function Form0401({ settings, onNavigate, onArchiveUpdated }: Form0401Pro
     revisi: catalog.revisi,
     tanggalTerbit: catalog.tanggalTerbit,
     halaman: catalog.halaman,
-    metaFields: [
-      { label: 'Tahun Pelajaran', value: tahunPelajaran },
-      { label: 'Jenjang / Unit', value: jenjang },
-      { label: 'Jumlah Santri Baru', value: `${rows.length} orang` },
-    ],
+    metaFields: [],
     sections: [
       {
         type: 'table',
-        title: 'Rekapitulasi Nilai Raport & Hasil Seleksi Santri/wati Baru',
         headers: [
           'No',
           'Nama Santri/wati',
-          'B. Ing',
-          'B. Ind',
-          'MTK',
+          'Bahasa Inggris',
+          'Bahasa Indonesia',
+          'Matematika',
           'IPA',
-          'Hafalan',
-          'Bacaan',
-          'B. Arab',
-          'Sel. Qur\'an',
-          'Sel. Umum',
+          'Hafalan Qur\'an',
+          'Bacaan Al Qur\'an',
+          'Bahasa Arab',
+          'Al-Qur\'an',
+          'Nilai Umum',
           'Hasil Seleksi',
+        ],
+        headerRows: [
+          [
+            { label: 'No', rowSpan: 2 },
+            { label: 'Nama Santri/wati', rowSpan: 2 },
+            { label: 'Nilai Rapor Mata Pelajaran Umum & Al Qur\'an Santri Baru', colSpan: 7 },
+            { label: 'Nilai Rata-rata Hasil Seleksi', colSpan: 3 },
+          ],
+          [
+            { label: 'Bahasa Inggris' },
+            { label: 'Bahasa Indonesia' },
+            { label: 'Matematika' },
+            { label: 'IPA' },
+            { label: 'Hafalan Qur\'an' },
+            { label: 'Bacaan Al Qur\'an' },
+            { label: 'Bahasa Arab' },
+            { label: 'Al-Qur\'an' },
+            { label: 'Nilai Umum' },
+            { label: 'Hasil Seleksi' },
+          ],
         ],
         rows: rows.map((r, idx) => [
           String(idx + 1),
@@ -210,20 +225,20 @@ export function Form0401({ settings, onNavigate, onArchiveUpdated }: Form0401Pro
         colAligns: [
           'center',
           'left',
-          'right',
-          'right',
-          'right',
-          'right',
-          'right',
-          'right',
-          'right',
-          'right',
-          'right',
-          'right',
+          'center',
+          'center',
+          'center',
+          'center',
+          'center',
+          'center',
+          'center',
+          'center',
+          'center',
+          'center',
         ],
         footerRow: [
           '',
-          'RATA-RATA',
+          'Rata-rata',
           avgIng.toFixed(1),
           avgInd.toFixed(1),
           avgMtk.toFixed(1),
@@ -236,25 +251,20 @@ export function Form0401({ settings, onNavigate, onArchiveUpdated }: Form0401Pro
           avgHasil.toFixed(1),
         ],
       },
-      {
-        type: 'text',
-        title: 'Catatan Evaluasi Potensi Santri Baru',
-        content: catatan,
-      },
     ],
-    summaryLines: [
-      `Total Santri/wati Terevaluasi: ${rows.length} orang`,
-      `Rata-rata Hasil Seleksi Al-Qur'an: ${avgSelQ.toFixed(1)} | Nilai Umum: ${avgSelU.toFixed(1)} | Hasil Seleksi Akhir: ${avgHasil.toFixed(1)}`,
-    ],
-    signatures: [
-      { roleLabel: 'Disiapkan oleh,', position: 'Panitia PSB / Kasi. Kurikulum', name: penanggungJawab },
-      {
-        roleLabel: 'Mengetahui,',
-        position: 'Kepala Sekolah / Kabid. Pengajaran',
-        name: mengetahui,
-        dateLocation: `Bogor, ${formatIndonesianDate()}`,
-      },
-    ],
+    summaryLines: [],
+    signatures:
+      penanggungJawab.trim() || mengetahui.trim()
+        ? [
+            { roleLabel: 'Disiapkan oleh,', position: 'Panitia PSB / Kasi. Kurikulum', name: penanggungJawab },
+            {
+              roleLabel: 'Mengetahui,',
+              position: 'Kepala Sekolah / Kabid. Pengajaran',
+              name: mengetahui,
+              dateLocation: `Bogor, ${formatIndonesianDate()}`,
+            },
+          ]
+        : [],
     fileNameSuffix: tahunPelajaran.replace(/\//g, '-'),
     periode: tahunPelajaran,
     ringkasan: `${rows.length} Santri · Rata-rata Hasil Seleksi ${avgHasil.toFixed(1)}`,
@@ -267,15 +277,15 @@ export function Form0401({ settings, onNavigate, onArchiveUpdated }: Form0401Pro
   });
 
   const numericCols: { key: keyof SantriRow; label: string; group: 'rapor' | 'seleksi' }[] = [
-    { key: 'bInggris', label: 'B. Inggris', group: 'rapor' },
-    { key: 'bIndonesia', label: 'B. Indo', group: 'rapor' },
-    { key: 'matematika', label: 'MTK', group: 'rapor' },
+    { key: 'bInggris', label: 'Bahasa Inggris', group: 'rapor' },
+    { key: 'bIndonesia', label: 'Bahasa Indonesia', group: 'rapor' },
+    { key: 'matematika', label: 'Matematika', group: 'rapor' },
     { key: 'ipa', label: 'IPA', group: 'rapor' },
-    { key: 'hafalanQuran', label: 'Hafalan', group: 'rapor' },
-    { key: 'bacaanQuran', label: 'Bacaan', group: 'rapor' },
-    { key: 'bArab', label: 'B. Arab', group: 'rapor' },
-    { key: 'selQuran', label: 'Sel. Qur\'an', group: 'seleksi' },
-    { key: 'selUmum', label: 'Sel. Umum', group: 'seleksi' },
+    { key: 'hafalanQuran', label: 'Hafalan Qur\'an', group: 'rapor' },
+    { key: 'bacaanQuran', label: 'Bacaan Al Qur\'an', group: 'rapor' },
+    { key: 'bArab', label: 'Bahasa Arab', group: 'rapor' },
+    { key: 'selQuran', label: 'Al-Qur\'an', group: 'seleksi' },
+    { key: 'selUmum', label: 'Nilai Umum', group: 'seleksi' },
   ];
 
   return (
@@ -360,10 +370,10 @@ export function Form0401({ settings, onNavigate, onArchiveUpdated }: Form0401Pro
                   <th rowSpan={2} className="py-2.5 px-3 border-r border-slate-200 text-center w-10">No</th>
                   <th rowSpan={2} className="py-2.5 px-3 border-r border-slate-200 min-w-[180px]">Nama Santri/wati</th>
                   <th colSpan={7} className="py-2 px-2 border-b border-r border-slate-200 text-center bg-emerald-50/60 text-[#065F46]">
-                    Rapor Umum &amp; Al-Qur&apos;an
+                    Nilai Rapor Mata Pelajaran Umum &amp; Al Qur&apos;an Santri Baru
                   </th>
                   <th colSpan={3} className="py-2 px-2 border-b border-r border-slate-200 text-center bg-blue-50/60 text-[#1E3A8A]">
-                    Rata-rata Hasil Seleksi
+                    Nilai Rata-rata Hasil Seleksi
                   </th>
                   <th rowSpan={2} className="py-2.5 px-2 w-10 text-center">Hapus</th>
                 </tr>
@@ -373,7 +383,7 @@ export function Form0401({ settings, onNavigate, onArchiveUpdated }: Form0401Pro
                       {c.label}
                     </th>
                   ))}
-                  <th className="py-2 px-2 border-r border-slate-200 text-center whitespace-nowrap">Hasil</th>
+                  <th className="py-2 px-2 border-r border-slate-200 text-center whitespace-nowrap">Hasil Seleksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

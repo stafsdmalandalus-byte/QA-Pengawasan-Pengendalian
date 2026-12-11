@@ -98,12 +98,17 @@ export function ChecklistSupervisionForm({
   const buildDocPayload = (): DocExportPayload => {
     const tableRows = config.components.map((label, idx) => {
       const r = rows[idx] || { ada: true, skor: 3, keterangan: '' };
+      const s = r.ada ? r.skor : 1;
       return [
         String(idx + 1),
         label,
-        r.ada ? 'Ada' : 'Tidak',
-        String(r.ada ? r.skor : 1),
-        r.keterangan || '-',
+        r.ada ? '✓' : '',
+        !r.ada ? '✓' : '',
+        s === 1 ? '✓' : '',
+        s === 2 ? '✓' : '',
+        s === 3 ? '✓' : '',
+        s === 4 ? '✓' : '',
+        r.keterangan || '',
       ];
     });
 
@@ -114,43 +119,72 @@ export function ChecklistSupervisionForm({
       revisi: catalog.revisi,
       tanggalTerbit: catalog.tanggalTerbit,
       halaman: catalog.halaman,
-      metaFields: config.metaFields.map((f) => ({
-        label: f.label,
-        value: meta[f.key] || '-',
-      })),
+      metaFields: config.metaFields
+        .filter((f) => f.includeInDoc !== false)
+        .map((f) => ({
+          label: f.label,
+          value: meta[f.key] || '-',
+        })),
       sections: [
         {
           type: 'table',
-          title: 'Daftar Komponen Supervisi',
-          headers: ['No', 'Komponen yang Disupervisi', 'Kondisi (Ada/Tidak)', 'Skor (1–4)', 'Keterangan'],
+          headers: ['No', 'Komponen', 'Ada', 'Tidak', '1', '2', '3', '4', 'Keterangan'],
+          headerRows: [
+            [
+              { label: 'No', rowSpan: 2 },
+              { label: 'Komponen', rowSpan: 2 },
+              { label: 'Jawaban', colSpan: 2 },
+              { label: 'Skor / nilai', colSpan: 4 },
+              { label: 'Keterangan', rowSpan: 2 },
+            ],
+            [
+              { label: 'Ada' },
+              { label: 'Tidak' },
+              { label: '1' },
+              { label: '2' },
+              { label: '3' },
+              { label: '4' },
+            ],
+          ],
           rows: tableRows,
-          colAligns: ['center', 'left', 'center', 'center', 'left'],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'left'],
           footerRow: [
             '',
             `Jumlah Komponen Tersedia: ${jumlahAda} dari ${count}`,
-            'Total Skor',
-            `${totalSkor} / ${count * 4}`,
-            `Nilai Akhir: ${nilaiAkhir.toFixed(1)}% (${predikat})`,
+            String(jumlahAda),
+            String(count - jumlahAda),
+            '',
+            '',
+            '',
+            String(totalSkor),
+            `Rata-rata ${rataRata.toFixed(2)} · Nilai Akhir ${nilaiAkhir.toFixed(1)}% (${predikat})`,
+          ],
+        },
+        {
+          type: 'formula',
+          lines: [
+            `${config.avgLabel}   (= ${rataRata.toFixed(2)})`,
+            `Nilai akhir = nilai rata-rata : 4 X 100 %   (= ${nilaiAkhir.toFixed(1)}% — ${predikat})`,
+          ],
+          tableTitle: 'Keterangan :',
+          tableRows: [
+            ['86 % - 100 %', '= baik sekali', '55 % - 70 %', '= cukup'],
+            ['71 % - 85 %', '= baik', '< 55 %', '= kurang'],
           ],
         },
         {
           type: 'text',
-          title: 'Kesimpulan & Catatan Tindak Lanjut',
+          title: 'Kesimpulan:',
           content: kesimpulan,
         },
       ],
-      summaryLines: [
-        `Jumlah Skor = ${totalSkor} dari skor maksimal ${count * 4}`,
-        `Rata-rata = Jumlah Skor / ${count} = ${rataRata.toFixed(2)}`,
-        `Nilai Akhir = (Rata-rata / 4) × 100% = ${nilaiAkhir.toFixed(1)}% — Predikat: ${predikat}`,
-        'Kriteria Predikat: 86–100% (Baik Sekali) | 71–85% (Baik) | 55–70% (Cukup) | < 55% (Kurang)',
-      ],
+      summaryLines: [],
       signatures: config.signatures.map((s, idx) => ({
         roleLabel: s.roleLabel,
         position: s.position,
         name: sigNames[idx] || '',
-        dateLocation: idx === config.signatures.length - 1 ? `Bogor, ${formatIndonesianDate()}` : undefined,
       })),
+      signatureStyle: 'boxed',
       fileNameSuffix: `${(meta.tahunPelajaran || '2026').replace(/\//g, '-')}`,
       periode: meta.tahunPelajaran || settings.tahunPelajaranDefault,
       ringkasan: `Skor ${totalSkor}/${count * 4} | Nilai Akhir ${nilaiAkhir.toFixed(1)}% (${predikat})`,

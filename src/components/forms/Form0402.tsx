@@ -1,20 +1,20 @@
 import { Fragment, useState } from 'react';
-import { FORM_BY_CODE, formatIndonesianDate } from '../../config/formsCatalog';
+import { FORM_BY_CODE } from '../../config/formsCatalog';
 import { AppSettings, DocExportPayload, NavView } from '../../types/sipm';
 import { FormShell } from '../FormShell';
 
 const UMUM_SUBJECTS = ['Bahasa Inggris', 'Bahasa Indonesia', 'Matematika', 'IPA', 'PKN', 'TIK'];
-const SYARI_SUBJECTS = ['Aqidah', 'Fiqih', 'Al-Qur\'an', 'Hadist', 'Bahasa Arab', 'Ilmu Nahwu', 'Ilmu Shorob'];
+const SYARI_SUBJECTS = ['Aqidah', 'Fiqih', 'Al\'qur\'an', 'Hadist', 'Bahasa Arab', 'Ilmu Nahwu', 'Ilmu Shorob'];
 
 const ROW_TEMPLATES = [
-  { id: 'smp_sem1', group: 'SMP (Tsanawiyah)', label: 'Sem I Kls VII', isMeta: false },
-  { id: 'smp_sem2', group: 'SMP (Tsanawiyah)', label: 'Sem II Kls VII', isMeta: false },
-  { id: 'smp_kkm', group: 'SMP (Tsanawiyah)', label: 'KKM', isMeta: true },
-  { id: 'smp_kinerja', group: 'SMP (Tsanawiyah)', label: 'Kinerja (Sem II - KKM)', isComputed: true },
-  { id: 'sma_sem1', group: 'SMA (Aliyah)', label: 'Sem I Kls XI', isMeta: false },
-  { id: 'sma_sem2', group: 'SMA (Aliyah)', label: 'Sem II Kls XI', isMeta: false },
-  { id: 'sma_kkm', group: 'SMA (Aliyah)', label: 'KKM', isMeta: true },
-  { id: 'sma_kinerja', group: 'SMA (Aliyah)', label: 'Kinerja (Sem II - KKM)', isComputed: true },
+  { id: 'smp_sem1', no: '1', group: 'SMP (Tsanawiyah)', label: 'Semester I Kelas VII', isMeta: false },
+  { id: 'smp_sem2', no: '2', group: 'SMP (Tsanawiyah)', label: 'Semester II Kelas VII', isMeta: false },
+  { id: 'smp_kkm', no: '3', group: 'SMP (Tsanawiyah)', label: 'KKM Mata Pelajaran', isMeta: true },
+  { id: 'smp_kinerja', no: '4', group: 'SMP (Tsanawiyah)', label: 'Kinerja (Pencapaian)', isComputed: true },
+  { id: 'sma_sem1', no: '1', group: 'SMA (Aliyah)', label: 'Semester I Kelas XI', isMeta: false },
+  { id: 'sma_sem2', no: '2', group: 'SMA (Aliyah)', label: 'Semester II Kelas XI', isMeta: false },
+  { id: 'sma_kkm', no: '3', group: 'SMA (Aliyah)', label: 'KKM Mata Pelajaran', isMeta: true },
+  { id: 'sma_kinerja', no: '4', group: 'SMA (Aliyah)', label: 'Kinerja (Pencapaian)', isComputed: true },
 ];
 
 type ScoreGrid = Record<string, number[]>;
@@ -121,18 +121,24 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
   const buildTableRows = (
     subjects: string[],
     grid: ScoreGrid,
-    ketMap: Record<string, string>
+    ketMap: Record<string, string>,
+    showGroupRows: boolean
   ): string[][] => {
     const out: string[][] = [];
     let lastGroup = '';
     for (const r of ROW_TEMPLATES) {
       if (r.group !== lastGroup) {
-        out.push([r.group, ...Array(subjects.length + 2).fill('__SPAN__')]);
+        if (showGroupRows) {
+          out.push([r.group, ...Array(subjects.length + 3).fill('__SPAN__')]);
+        } else if (lastGroup !== '') {
+          out.push(['', ...Array(subjects.length + 3).fill('')]);
+        }
         lastGroup = r.group;
       }
       const vals = getRowValues(grid, r.id, subjects.length);
       const avg = rowAvg(vals);
       out.push([
+        r.no,
         r.label,
         ...vals.map((v) => (r.isComputed && v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1))),
         r.isComputed && avg > 0 ? `+${avg.toFixed(1)}` : avg.toFixed(1),
@@ -154,45 +160,54 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
     revisi: catalog.revisi,
     tanggalTerbit: catalog.tanggalTerbit,
     halaman: catalog.halaman,
-    metaFields: [
-      { label: 'Periode Tahun Pelajaran', value: periodeTahun },
-      { label: 'Satuan Pendidikan', value: 'SMPIT (Tsanawiyah) & SMAIT (Aliyah) Al-Andalus' },
-    ],
+    metaFields: [{ label: 'Periode Tahun', value: periodeTahun }],
     sections: [
       {
         type: 'table',
-        title: 'Tabel 1. Capaian Pembelajaran Mata Pelajaran Umum',
-        headers: ['Jenjang / Semester', ...UMUM_SUBJECTS, 'Rata-rata', 'Keterangan'],
-        rows: buildTableRows(UMUM_SUBJECTS, umumGrid, umumKet),
-        colAligns: ['left', ...UMUM_SUBJECTS.map(() => 'right' as const), 'right', 'left'],
+        headers: ['No', 'Jenjang Kelas SMP & SMA', ...UMUM_SUBJECTS, 'Rata-rata Mata Pelajaran', 'Keterangan'],
+        headerRows: [
+          [
+            { label: 'No', rowSpan: 2 },
+            { label: 'Jenjang Kelas SMP & SMA', rowSpan: 2 },
+            { label: 'Nilai Raport Rata-rata Mata Pelajaran Umum', colSpan: UMUM_SUBJECTS.length },
+            { label: 'Rata-rata Mata Pelajaran', rowSpan: 2 },
+            { label: 'Keterangan', rowSpan: 2 },
+          ],
+          UMUM_SUBJECTS.map((s) => ({ label: s })),
+        ],
+        rows: buildTableRows(UMUM_SUBJECTS, umumGrid, umumKet, true),
+        colAligns: ['center', 'left', ...UMUM_SUBJECTS.map(() => 'center' as const), 'center', 'left'],
       },
       {
         type: 'table',
-        title: 'Tabel 2. Capaian Pembelajaran Mata Pelajaran Syar\'i',
-        headers: ['Jenjang / Semester', ...SYARI_SUBJECTS, 'Rata-rata', 'Keterangan'],
-        rows: buildTableRows(SYARI_SUBJECTS, syariGrid, syariKet),
-        colAligns: ['left', ...SYARI_SUBJECTS.map(() => 'right' as const), 'right', 'left'],
+        title: 'Halaman 2 — Nilai Raport Rata-rata Mata Pelajaran Syar\'i',
+        headers: ['No', 'Santri baru Tsanawiyah & Aliyah (Kelas)', ...SYARI_SUBJECTS, 'Rata-rata Mata Pelajaran', 'Keterangan'],
+        headerRows: [
+          [
+            { label: 'No', rowSpan: 2 },
+            { label: 'Santri baru Tsanawiyah & Aliyah (Kelas)', rowSpan: 2 },
+            { label: 'Nilai Raport Rata-rata Mata Pelajaran Syar\'i', colSpan: SYARI_SUBJECTS.length },
+            { label: 'Rata-rata Mata Pelajaran', rowSpan: 2 },
+            { label: 'Keterangan', rowSpan: 2 },
+          ],
+          SYARI_SUBJECTS.map((s) => ({ label: s })),
+        ],
+        rows: buildTableRows(SYARI_SUBJECTS, syariGrid, syariKet, true),
+        colAligns: ['center', 'left', ...SYARI_SUBJECTS.map(() => 'center' as const), 'center', 'left'],
       },
       {
         type: 'text',
-        title: 'Catatan Analisis Capaian Pembelajaran',
+        title: 'Catatan Analisis :',
         content: catatanAnalisis,
       },
     ],
-    summaryLines: [
-      `Mapel Umum Sem II — SMP (Tsanawiyah): ${umumAvgSmp.toFixed(1)} | SMA (Aliyah): ${umumAvgSma.toFixed(1)}`,
-      `Mapel Syar'i Sem II — SMP (Tsanawiyah): ${syariAvgSmp.toFixed(1)} | SMA (Aliyah): ${syariAvgSma.toFixed(1)}`,
-    ],
+    summaryLines: [],
     signatures: [
-      { roleLabel: 'Disiapkan oleh,', position: 'Kabid. Pengajaran', name: kabidPengajaran },
-      { roleLabel: 'Diperiksa oleh,', position: 'Mudir Direktorat', name: mudirDirektorat },
-      {
-        roleLabel: 'Diketahui oleh,',
-        position: 'Mudir Aam',
-        name: mudirAam,
-        dateLocation: `Bogor, ${formatIndonesianDate()}`,
-      },
+      { roleLabel: 'Disiapkan,', position: 'Kabid Pengajaran', name: kabidPengajaran },
+      { roleLabel: 'Diperiksa,', position: 'Mudir Direktorat', name: mudirDirektorat },
+      { roleLabel: 'Diketahui,', position: 'Mudir Aam', name: mudirAam },
     ],
+    signatureStyle: 'boxed',
     fileNameSuffix: periodeTahun.replace(/\//g, '-'),
     periode: periodeTahun,
     ringkasan: `Umum (SMP ${umumAvgSmp.toFixed(1)} / SMA ${umumAvgSma.toFixed(1)}) · Syar'i (SMP ${syariAvgSmp.toFixed(1)} / SMA ${syariAvgSma.toFixed(1)})`,
@@ -214,6 +229,8 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
 
   const renderGridCard = (
     title: string,
+    colHeading: string,
+    groupHeading: string,
     subjects: string[],
     grid: ScoreGrid,
     setGrid: React.Dispatch<React.SetStateAction<ScoreGrid>>,
@@ -228,16 +245,22 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
-              <th className="py-2.5 px-3 min-w-[165px] border-r border-slate-200">Jenjang / Semester</th>
+              <th rowSpan={2} className="py-2.5 px-3 w-10 text-center border-r border-slate-200">No</th>
+              <th rowSpan={2} className="py-2.5 px-3 min-w-[175px] border-r border-slate-200">{colHeading}</th>
+              <th colSpan={subjects.length} className="py-2 px-2 text-center border-b border-r border-slate-200 bg-emerald-50/50 text-[#065F46]">
+                {groupHeading}
+              </th>
+              <th rowSpan={2} className="py-2.5 px-2.5 text-center border-r border-slate-200 bg-emerald-50/50 text-[#065F46]">
+                Rata-rata Mata Pelajaran
+              </th>
+              <th rowSpan={2} className="py-2.5 px-3 min-w-[130px]">Keterangan</th>
+            </tr>
+            <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
               {subjects.map((subj) => (
-                <th key={subj} className="py-2.5 px-2 text-center border-r border-slate-200 whitespace-nowrap">
+                <th key={subj} className="py-2 px-2 text-center border-r border-slate-200 whitespace-nowrap">
                   {subj}
                 </th>
               ))}
-              <th className="py-2.5 px-2.5 text-center border-r border-slate-200 bg-emerald-50/50 text-[#065F46]">
-                Rata-rata
-              </th>
-              <th className="py-2.5 px-3 min-w-[130px]">Keterangan</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -250,7 +273,7 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
                   {showGroupHeader && (
                     <tr className="bg-slate-100/80">
                       <td
-                        colSpan={subjects.length + 3}
+                        colSpan={subjects.length + 4}
                         className="py-2 px-3 font-bold text-slate-800 text-xs"
                       >
                         {row.group}
@@ -260,6 +283,9 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
                   <tr
                     className={row.isComputed ? 'bg-blue-50/40 font-semibold' : 'hover:bg-slate-50/60'}
                   >
+                    <td className="py-2 px-3 text-center font-mono text-slate-500 border-r border-slate-100">
+                      {row.no}
+                    </td>
                     <td className="py-2 px-3 border-r border-slate-100 font-medium text-slate-800">
                       {row.label}
                     </td>
@@ -324,7 +350,7 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
         <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-wrap items-end justify-between gap-4">
           <div className="w-full sm:w-72">
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Periode Tahun Pelajaran
+              Periode Tahun
             </label>
             <input
               type="text"
@@ -349,12 +375,30 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
           </div>
         </div>
 
-        {renderGridCard('Tabel 1 — Mata Pelajaran Umum', UMUM_SUBJECTS, umumGrid, setUmumGrid, umumKet, setUmumKet)}
-        {renderGridCard('Tabel 2 — Mata Pelajaran Syar\'i', SYARI_SUBJECTS, syariGrid, setSyariGrid, syariKet, setSyariKet)}
+        {renderGridCard(
+          'Halaman 1 — Mata Pelajaran Umum',
+          'Jenjang Kelas SMP & SMA',
+          'Nilai Raport Rata-rata Mata Pelajaran Umum',
+          UMUM_SUBJECTS,
+          umumGrid,
+          setUmumGrid,
+          umumKet,
+          setUmumKet
+        )}
+        {renderGridCard(
+          'Halaman 2 — Mata Pelajaran Syar\'i',
+          'Santri baru Tsanawiyah & Aliyah (Kelas)',
+          'Nilai Raport Rata-rata Mata Pelajaran Syar\'i',
+          SYARI_SUBJECTS,
+          syariGrid,
+          setSyariGrid,
+          syariKet,
+          setSyariKet
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <label className="block text-sm font-bold text-slate-900 mb-2">Catatan Analisis</label>
+            <label className="block text-sm font-bold text-slate-900 mb-2">Catatan Analisis :</label>
             <textarea
               rows={4}
               value={catatanAnalisis}
@@ -366,7 +410,7 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
             <h3 className="text-sm font-bold text-slate-900">Pejabat Penandatangan</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Disiapkan (Kabid. Pengajaran)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Disiapkan, Kabid Pengajaran</label>
                 <input
                   type="text"
                   value={kabidPengajaran}
@@ -376,7 +420,7 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Diperiksa (Mudir Direktorat)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Diperiksa, Mudir Direktorat</label>
                 <input
                   type="text"
                   value={mudirDirektorat}
@@ -386,7 +430,7 @@ export function Form0402({ settings, onNavigate, onArchiveUpdated }: Form0402Pro
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Diketahui (Mudir Aam)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Diketahui, Mudir Aam</label>
                 <input
                   type="text"
                   value={mudirAam}

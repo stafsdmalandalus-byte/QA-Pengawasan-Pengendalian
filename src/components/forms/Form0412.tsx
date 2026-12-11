@@ -86,22 +86,30 @@ export function Form0412({ settings, onNavigate, onArchiveUpdated }: Form0412Pro
     revisi: catalog.revisi,
     tanggalTerbit: catalog.tanggalTerbit,
     halaman: catalog.halaman,
-    metaFields: [
-      { label: 'Satuan Pendidikan', value: satuanPendidikan },
-      { label: 'Tahun Pelajaran', value: tahunPelajaran },
-      { label: 'Semester', value: semester },
-    ],
+    metaFields: [],
     sections: [
       {
         type: 'table',
-        title: 'Matriks Rencana Kerja Tindak Lanjut (RKTL)',
         headers: [
           'No',
           'Jenis Program',
-          'Tanggal Pelaksanaan',
+          'Tanggal',
           'Uraian Kegiatan',
           'Penanggung Jawab Pelaksanaan',
           'Hasil Tindak Lanjut',
+        ],
+        headerRows: [
+          [
+            { label: 'No', rowSpan: 2 },
+            { label: 'Jenis Program', rowSpan: 2 },
+            { label: 'Pelaksanaan Tindak Lanjut', colSpan: 2 },
+            { label: 'Penanggung Jawab Pelaksanaan', rowSpan: 2 },
+            { label: 'Hasil Tindak Lanjut', rowSpan: 2 },
+          ],
+          [
+            { label: 'Tanggal' },
+            { label: 'Uraian Kegiatan' },
+          ],
         ],
         rows: rows.map((r, idx) => [
           String(idx + 1),
@@ -114,18 +122,16 @@ export function Form0412({ settings, onNavigate, onArchiveUpdated }: Form0412Pro
         colAligns: ['center', 'left', 'center', 'left', 'left', 'left'],
       },
     ],
-    summaryLines: [
-      `Total Program Tindak Lanjut Direncanakan: ${rows.length} program`,
-      'Dokumen ini menjadi acuan evaluasi berkala pada rapat tinjauan manajemen mutu pesantren.',
-    ],
+    summaryLines: [],
     signatures: [
       {
-        roleLabel: 'Menetapkan,',
+        roleLabel: '',
         position: 'Kepala Sekolah',
         name: kepalaSekolah,
         dateLocation: `Bogor, ${tanggalTtd}`,
       },
     ],
+    signatureStyle: 'right-only',
     fileNameSuffix: tahunPelajaran.replace(/\//g, '-'),
     periode: tahunPelajaran,
     ringkasan: `${rows.length} Program RKTL (${satuanPendidikan})`,

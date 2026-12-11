@@ -13,11 +13,11 @@ const RELATIONS: RespondentRelation[] = [
 ];
 
 const SCALE_LABELS = [
-  { val: 1, short: '1', label: 'Sangat Tidak Penting / Sangat Tidak Puas' },
-  { val: 2, short: '2', label: 'Tidak Penting / Tidak Puas' },
-  { val: 3, short: '3', label: 'Cukup' },
-  { val: 4, short: '4', label: 'Penting / Puas' },
-  { val: 5, short: '5', label: 'Sangat Penting / Sangat Puas' },
+  { val: 1, short: '1', label: 'Sangat Tidak Penting/Tidak Puas' },
+  { val: 2, short: '2', label: 'Tidak Penting/Kurang Puas' },
+  { val: 3, short: '3', label: 'Cukup Penting/Cukup Puas' },
+  { val: 4, short: '4', label: 'Penting/Puas' },
+  { val: 5, short: '5', label: 'Sangat Penting/Sangat Puas' },
 ];
 
 interface Form0415Props {
@@ -38,6 +38,7 @@ export function Form0415({
 
   const [nama, setNama] = useState('');
   const [hubungan, setHubungan] = useState<RespondentRelation>('Wali Santri');
+  const [hubunganLainnya, setHubunganLainnya] = useState('');
   const [periode, setPeriode] = useState(settings.tahunPelajaranDefault);
   const [kepentingan, setKepentingan] = useState<number[]>(() => Array(16).fill(4));
   const [kepuasan, setKepuasan] = useState<number[]>(() => Array(16).fill(4));
@@ -77,6 +78,37 @@ export function Form0415({
       }
     }
 
+    const chk = (val: RespondentRelation) => (hubungan === val ? '✓' : ' ');
+    const lainnyaText =
+      hubungan === 'Lainnya' && hubunganLainnya.trim()
+        ? hubunganLainnya.trim()
+        : '___________________________';
+
+    const sections: DocExportPayload['sections'] = [
+      {
+        type: 'table',
+        headers: ['No', 'Pernyataan', 'Skor Kepentingan', 'Skor Kepuasan'],
+        rows,
+        colAligns: ['center', 'left', 'center', 'center'],
+      },
+    ];
+
+    if (kritikSaran.trim()) {
+      sections.push({
+        type: 'text',
+        title: 'Kritik, Masukan & Saran:',
+        content: kritikSaran.trim(),
+        plain: true,
+      });
+    }
+
+    sections.push({
+      type: 'text',
+      title: '',
+      content: `\nBogor, ${formatIndonesianDate()}`,
+      plain: true,
+    });
+
     return {
       action: 'exportToGoogleDoc',
       formCode,
@@ -84,39 +116,29 @@ export function Form0415({
       revisi: catalog.revisi,
       tanggalTerbit: catalog.tanggalTerbit,
       halaman: catalog.halaman,
+      metaLayout: 'inline-checklist',
+      introBlock: {
+        title: 'Petunjuk Pengisian:',
+        lines: [
+          'Isi setiap pertanyaan dengan memberi nilai sesuai tingkat kepentingan dan tingkat kinerja yang dirasakan.',
+          'Skala penilaian:',
+          '1 = Sangat Tidak Penting/Tidak Puas',
+          '2 = Tidak Penting/Kurang Puas',
+          '3 = Cukup Penting/Cukup Puas',
+          '4 = Penting/Puas',
+          '5 = Sangat Penting/Sangat Puas',
+        ],
+      },
       metaFields: [
-        { label: 'Nama Responden (Opsional)', value: nama.trim() || 'Anonim' },
-        { label: 'Hubungan dengan Pesantren', value: hubungan },
-        { label: 'Periode Survei', value: periode },
-        { label: 'Tanggal Pengisian', value: formatIndonesianDate() },
-      ],
-      sections: [
+        { label: 'Nama (Opsional)', value: nama.trim() || '___________________________' },
         {
-          type: 'table',
-          title: 'Kuesioner Persepsi Pelanggan (16 Pernyataan — 4 Dimensi Mutu)',
-          headers: ['No', 'Pernyataan Layanan Pesantren', 'Tingkat Kepentingan (1–5)', 'Tingkat Kepuasan (1–5)'],
-          rows,
-          colAligns: ['center', 'left', 'center', 'center'],
-          footerRow: ['', 'RATA-RATA SKOR RESPONDEN', avgImp.toFixed(2), avgSat.toFixed(2)],
-        },
-        {
-          type: 'text',
-          title: 'Kritik, Masukan & Saran Perbaikan',
-          content: kritikSaran.trim() || '-',
+          label: 'Hubungan dengan Pesantren',
+          value: `[${chk('Wali Santri')}] Wali Santri    [${chk('Santri/Wati')}] Santri/Wati    [${chk('Tenaga Pendidik')}] Tenaga Pendidik    [${chk('Lainnya')}] Lainnya: ${lainnyaText}`,
         },
       ],
-      summaryLines: [
-        'Keterangan Skala: 1 = Sangat Tidak Penting/Puas | 2 = Tidak Penting/Puas | 3 = Cukup | 4 = Penting/Puas | 5 = Sangat Penting/Puas',
-        `Rata-rata Tingkat Kepentingan: ${avgImp.toFixed(2)} / 5.00 | Rata-rata Tingkat Kepuasan: ${avgSat.toFixed(2)} / 5.00`,
-      ],
-      signatures: [
-        {
-          roleLabel: 'Responden,',
-          position: hubungan,
-          name: nama.trim() || 'Responden',
-          dateLocation: `Bogor, ${formatIndonesianDate()}`,
-        },
-      ],
+      sections,
+      summaryLines: [],
+      signatures: [],
       fileNameSuffix: `${hubungan.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`,
       periode,
       ringkasan: `${hubungan} · Kepentingan ${avgImp.toFixed(2)} · Kepuasan ${avgSat.toFixed(2)}`,
@@ -208,6 +230,15 @@ export function Form0415({
                   </button>
                 ))}
               </div>
+              {hubungan === 'Lainnya' && (
+                <input
+                  type="text"
+                  value={hubunganLainnya}
+                  onChange={(e) => setHubunganLainnya(e.target.value)}
+                  placeholder="Sebutkan hubungan dengan pesantren..."
+                  className="mt-2 w-full sm:w-80 px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#065F46]"
+                />
+              )}
             </div>
           </div>
 

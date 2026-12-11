@@ -35,58 +35,104 @@ export function Form0406({ settings, onNavigate, onArchiveUpdated }: Form0406Pro
   const nilai = (totalSkor / MAX_SCORE) * 100;
   const predikat = getForm0406Predicate(nilai);
 
-  const buildDocPayload = (): DocExportPayload => ({
-    action: 'exportToGoogleDoc',
-    formCode,
-    formTitle: catalog.fullTitle,
-    revisi: catalog.revisi,
-    tanggalTerbit: catalog.tanggalTerbit,
-    halaman: catalog.halaman,
-    metaFields: [
-      { label: 'Nama Guru', value: namaGuru },
-      { label: 'Mata Pelajaran', value: mataPelajaran },
-      { label: 'Periode Tahun', value: periodeTahun },
-      { label: 'Kelas / Semester', value: kelasSemester },
-      { label: 'Hari / Tanggal', value: hariTanggal },
-    ],
-    sections: [
-      {
-        type: 'table',
-        title: 'Aspek Penilaian Pemantauan Guru (14 Pernyataan)',
-        headers: ['No', 'Aspek', 'Pernyataan Pemantauan', 'Skor (1–4)'],
-        rows: FORM_0406_ITEMS.map((it, idx) => [
-          String(it.no),
-          it.kategori,
-          it.pernyataan,
-          String(scores[idx]),
-        ]),
-        colAligns: ['center', 'left', 'left', 'center'],
-        footerRow: ['', '', 'JUMLAH SKOR / NILAI', `${totalSkor} / ${MAX_SCORE} (${nilai.toFixed(1)})`],
-      },
-      {
-        type: 'text',
-        title: 'Rekomendasi Pemantau',
-        content: rekomendasi,
-      },
-    ],
-    summaryLines: [
-      `Jumlah Skor = ${totalSkor} dari skor maksimal ${MAX_SCORE}`,
-      `Rumus: Nilai = (Jumlah Skor / 56) × 100 = ${nilai.toFixed(1)} — Predikat: ${predikat}`,
-      'Kriteria Predikat: 81–100 (Baik Sekali) | 66–80 (Baik) | 51–65 (Cukup) | 20–50 (Kurang)',
-    ],
-    signatures: [
-      { roleLabel: 'Pemantau / Supervisor,', position: 'Kepala Sekolah', name: kepalaSekolah },
-      {
-        roleLabel: 'Guru yang Dipantau,',
-        position: 'Guru Mata Pelajaran',
-        name: namaGuru,
-        dateLocation: `Bogor, ${hariTanggal}`,
-      },
-    ],
-    fileNameSuffix: `${(namaGuru || 'Guru').replace(/\s+/g, '_')}_${periodeTahun.replace(/\//g, '-')}`,
-    periode: periodeTahun,
-    ringkasan: `${namaGuru || 'Guru'} · Skor ${totalSkor}/56 · Nilai ${nilai.toFixed(1)} (${predikat})`,
-  });
+  const buildDocPayload = (): DocExportPayload => {
+    const styledRows: (string | { text: string; colSpan?: number; rowSpan?: number; align?: 'left' | 'center' | 'right'; bold?: boolean; shaded?: boolean })[][] = [];
+
+    FORM_0406_ITEMS.forEach((it, idx) => {
+      const s = scores[idx];
+      const isFirstOfGroup = idx === 0 || FORM_0406_ITEMS[idx - 1].kategori !== it.kategori;
+      const groupSpan = isFirstOfGroup
+        ? FORM_0406_ITEMS.filter((x) => x.kategori === it.kategori).length
+        : 0;
+
+      const row: (string | { text: string; colSpan?: number; rowSpan?: number; align?: 'left' | 'center' | 'right'; bold?: boolean })[] = [];
+      if (isFirstOfGroup) {
+        row.push({ text: it.kategori, rowSpan: groupSpan, align: 'center', bold: true });
+      }
+      row.push({ text: `${it.no}.`, align: 'center' });
+      row.push({ text: it.pernyataan });
+      row.push({ text: s === 1 ? 'X' : '', align: 'center', bold: true });
+      row.push({ text: s === 2 ? 'X' : '', align: 'center', bold: true });
+      row.push({ text: s === 3 ? 'X' : '', align: 'center', bold: true });
+      row.push({ text: s === 4 ? 'X' : '', align: 'center', bold: true });
+      styledRows.push(row);
+    });
+
+    styledRows.push([
+      { text: 'Jumlah Total', colSpan: 3, bold: true },
+      { text: String(totalSkor), colSpan: 4, align: 'center', bold: true },
+    ]);
+
+    return {
+      action: 'exportToGoogleDoc',
+      formCode,
+      formTitle: catalog.fullTitle,
+      revisi: catalog.revisi,
+      tanggalTerbit: catalog.tanggalTerbit,
+      halaman: catalog.halaman,
+      metaLayout: 'boxed-2col',
+      metaFields: [
+        { label: 'Nama Guru', value: namaGuru },
+        { label: 'Kelas/Semester', value: kelasSemester },
+        { label: 'Mata Pelajaran', value: mataPelajaran },
+        { label: 'Hari / Tanggal', value: hariTanggal },
+        { label: 'Periode Tahun', value: periodeTahun },
+      ],
+      sections: [
+        {
+          type: 'table',
+          compact: true,
+          headers: ['Aspek Penilaian', 'No', 'Pernyataan', '1', '2', '3', '4'],
+          headerRows: [
+            [
+              { label: 'Aspek Penilaian', rowSpan: 2 },
+              { label: 'No', rowSpan: 2 },
+              { label: 'Pernyataan', rowSpan: 2 },
+              { label: 'Pilihan Skore', colSpan: 4 },
+            ],
+            [{ label: '1' }, { label: '2' }, { label: '3' }, { label: '4' }],
+          ],
+          rows: FORM_0406_ITEMS.map((it, idx) => [
+            it.kategori,
+            String(it.no),
+            it.pernyataan,
+            String(scores[idx]),
+          ]),
+          styledRows,
+          colAligns: ['center', 'center', 'left', 'center', 'center', 'center', 'center'],
+        },
+        {
+          type: 'formula',
+          lines: [
+            `Nilai = (${totalSkor} / 56) x 100 = ${nilai.toFixed(1)} (${predikat})`,
+          ],
+          tableTitle: 'Keterangan Nilai :',
+          tableCols: 3,
+          tableRows: [
+            [nilai >= 81 ? 'X' : '', '81 – 100', 'Baik Sekali'],
+            [nilai >= 66 && nilai < 81 ? 'X' : '', '66 – 80', 'Baik'],
+            [nilai >= 51 && nilai < 66 ? 'X' : '', '51 – 65', 'Cukup'],
+            [nilai < 51 ? 'X' : '', '20 – 50', 'Kurang'],
+          ],
+          footnote: '*) Isi (X) kolom sesuai range dari angka nilai yang diperoleh',
+        },
+        {
+          type: 'text',
+          title: 'Rekomendasi Pemantau',
+          content: rekomendasi,
+        },
+      ],
+      summaryLines: [],
+      signatures: [
+        { roleLabel: '', position: 'Kepala Sekolah', name: kepalaSekolah },
+        { roleLabel: '', position: 'Guru yang Dipantau', name: namaGuru },
+      ],
+      signatureStyle: 'boxed',
+      fileNameSuffix: `${(namaGuru || 'Guru').replace(/\s+/g, '_')}_${periodeTahun.replace(/\//g, '-')}`,
+      periode: periodeTahun,
+      ringkasan: `${namaGuru || 'Guru'} · Skor ${totalSkor}/56 · Nilai ${nilai.toFixed(1)} (${predikat})`,
+    };
+  };
 
   const buildSaveData = () => ({
     periode: periodeTahun,

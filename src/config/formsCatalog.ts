@@ -13,7 +13,7 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     tanggalTerbit: '01 Juli 2024',
     halaman: '1 dari 1',
     category: 'Akademik & Potensi Santri',
-    description: 'Pemetaan potensi awal santri baru berdasarkan nilai raport umum, Al-Qur\'an, dan hasil seleksi masuk.',
+    description: 'Evaluasi nilai raport mata pelajaran umum, Al-Qur\'an, dan rata-rata hasil seleksi santri/wati baru.',
   },
   {
     code: 'AIS-FRM-QLA.04.02',
@@ -23,7 +23,7 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     tanggalTerbit: '01 Juli 2024',
     halaman: '1 dari 2',
     category: 'Akademik & Potensi Santri',
-    description: 'Evaluasi capaian nilai Mapel Umum dan Mapel Syar\'i jenjang Tsanawiyah (SMP) dan Aliyah (SMA).',
+    description: 'Evaluasi capaian nilai raport rata-rata Mapel Umum dan Mapel Syar\'i jenjang SMP (Tsanawiyah) & SMA (Aliyah).',
   },
   // 2. Supervisi & Pemantauan
   {
@@ -32,9 +32,9 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'INSTRUMEN SUPERVISI ADMINISTRASI KURIKULUM',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Pemeriksaan 12 komponen kelengkapan dokumen kurikulum, ATP/CP, SK mengajar, buku induk, dan prestasi.',
+    description: 'Pemeriksaan 12 komponen dokumen kurikulum, ATP/CP, SK mengajar, buku induk, mutasi, dan prestasi.',
   },
   {
     code: 'AIS-FRM-QLA.04.04',
@@ -42,9 +42,9 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'INSTRUMEN SUPERVISI RENCANA PEMBELAJARAN',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 2',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Telaah 28 butir perangkat RPP/Modul Ajar pada aspek A hingga I dengan skala penilaian 1–4.',
+    description: 'Telaah 28 butir aspek A s.d. I rencana pembelajaran dengan skor maksimal 112.',
   },
   {
     code: 'AIS-FRM-QLA.04.05',
@@ -52,9 +52,9 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'INSTRUMEN SUPERVISI ADMINISTRASI GURU',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 2',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Audit 27 kelengkapan administrasi pengajaran guru mencakup Buku Kerja 1, 2, 3, dan 4.',
+    description: 'Audit 27 komponen kelengkapan administrasi pengajaran guru mencakup Buku Kerja 1, 2, 3, dan 4.',
   },
   {
     code: 'AIS-FRM-QLA.04.06',
@@ -62,9 +62,9 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'PENILAIAN PEMANTAUAN GURU',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Observasi kepribadian, kedisiplinan, komunikasi, kerjasama, dan jiwa pendidik guru (14 butir).',
+    description: 'Pemantauan sikap, sopan santun, kedisiplinan, tanggung jawab, jiwa pendidik, dan kepribadian guru (14 butir).',
   },
   {
     code: 'AIS-FRM-QLA.04.07',
@@ -72,19 +72,19 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'INSTRUMEN SUPERVISI PERPUSTAKAAN',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Audit 8 komponen pengelolaan, buku induk, klasifikasi, sirkulasi peminjaman, dan tata tertib perpustakaan.',
+    description: 'Audit 8 komponen pengelolaan, buku induk, kartu buku, klasifikasi, peminjaman, dan tata tertib perpustakaan.',
   },
   {
     code: 'AIS-FRM-QLA.04.08',
     shortTitle: 'Supervisi Lab Komputer',
-    fullTitle: 'INSTRUMEN SUPERVISI LABORATORIUM KOMPUTER',
+    fullTitle: 'INSTRUMEN SUPERVISI LAB KOMPUTER',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Supervisi 5 komponen struktur pengelolaan, jadwal, tata tertib, pencatatan alat, dan software lab.',
+    description: 'Supervisi 5 komponen struktur pengelolaan, jadwal, tata tertib, pencatatan alat, dan software lab komputer.',
   },
   {
     code: 'AIS-FRM-QLA.04.09',
@@ -94,7 +94,7 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     tanggalTerbit: '01 Juli 2024',
     halaman: '1 dari 1',
     category: 'Supervisi & Pemantauan',
-    description: 'Pemeriksaan 10 komponen legalitas tanah, SK pendirian, buku inventaris, pemeliharaan, dan penghapusan.',
+    description: 'Pemeriksaan 10 komponen sertifikat tanah, SK pendirian, buku inventaris, pemeliharaan, dan penghapusan barang.',
   },
   {
     code: 'AIS-FRM-QLA.04.10',
@@ -102,9 +102,9 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'INSTRUMEN SUPERVISI ADMINISTRASI PENGASUHAN',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Audit 13 komponen pengasuhan santri, PSB, absensi kamar, OSIS, tahfizh, dan layanan konseling.',
+    description: 'Audit 13 komponen administrasi pengasuhan, PSB, mutasi, absensi kamar, OSIS, tahfizh, dan konseling.',
   },
   {
     code: 'AIS-FRM-QLA.04.11',
@@ -119,12 +119,12 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
   {
     code: 'AIS-FRM-QLA.04.12',
     shortTitle: 'RKTL Kepala Sekolah',
-    fullTitle: 'RENCANA KERJA TINDAK LANJUT (RKTL) KEPALA SEKOLAH (SMPIT & SMAIT)',
+    fullTitle: 'RENCANA KERJA TINDAKLANJUT KEPALA SEKOLAH (SMPIT & SMAIT)',
     revisi: 'A/0',
     tanggalTerbit: '01 Juli 2024',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Supervisi & Pemantauan',
-    description: 'Penyusunan program perbaikan dan tindak lanjut hasil supervisi kepala sekolah SMPIT & SMAIT.',
+    description: 'Penyusunan program, pelaksanaan tindak lanjut, penanggung jawab, dan hasil tindak lanjut kepala sekolah.',
   },
   // 3. Penilaian Akhir Tahun
   {
@@ -133,19 +133,19 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'BLANGKO NILAI MATA PELAJARAN',
     revisi: 'A/1',
     tanggalTerbit: '01 Juli 2025',
-    halaman: '1 dari 1',
+    halaman: '2 dari 2',
     category: 'Penilaian Akhir Tahun',
-    description: 'Rekap nilai semester ganjil, genap, nilai akhir tahun, predikat KKM, dan persentase ketuntasan kelas.',
+    description: 'Blangko nilai semester ganjil/genap, nilai akhir tahun, predikat KKM, dan rekap ketuntasan (tersedia Rev A/1 & A/0).',
   },
   {
     code: 'AIS-FRM-QLA.04.14',
-    shortTitle: 'Form Nilai Mapel Wali Kelas',
-    fullTitle: 'FORM NILAI MATA PELAJARAN WALI KELAS',
+    shortTitle: 'Nilai Mata Pelajaran Wali Kelas',
+    fullTitle: 'NILAI MATA PELAJARAN WALI KELAS',
     revisi: 'A/1',
     tanggalTerbit: '01 Juli 2025',
-    halaman: '1 dari 2',
+    halaman: '2 dari 2',
     category: 'Penilaian Akhir Tahun',
-    description: 'Rekapitulasi ketuntasan akademik, non-akademik, sikap spiritual/sosial, kehadiran, dan ekstrakurikuler.',
+    description: 'Rekapitulasi nilai akademik, non-akademik, ketuntasan, sikap, kehadiran, dan ekskul (tersedia Rev A/1 & A/0).',
   },
   // 4. Persepsi Pelanggan & Kuadran IPA
   {
@@ -154,19 +154,19 @@ export const FORMS_CATALOG: FormCatalogItem[] = [
     fullTitle: 'EVALUASI PERSEPSI PELANGGAN',
     revisi: 'A/1',
     tanggalTerbit: '10 Januari 2025',
-    halaman: '1 dari 2',
+    halaman: '2 dari 2',
     category: 'Persepsi Pelanggan & Kuadran IPA',
-    description: 'Kuesioner tingkat kepentingan dan kepuasan (skala 1–5) mencakup 16 butir dalam 4 dimensi mutu.',
+    description: 'Kuesioner skor kepentingan dan kepuasan (skala 1–5) mencakup 16 pernyataan dalam 4 dimensi layanan.',
   },
   {
     code: 'AIS-FRM-QLA.04.16',
-    shortTitle: 'Rekapitulasi & Kuadran IPA',
-    fullTitle: 'REKAPITULASI EVALUASI PERSEPSI PELANGGAN DAN ANALISIS KUADRAN IPA',
+    shortTitle: 'Rekapitulasi Persepsi Pelanggan',
+    fullTitle: 'REKAPITULASI EVALUASI PERSEPSI PELANGGAN',
     revisi: 'A/1',
     tanggalTerbit: '10 Januari 2025',
-    halaman: '1 dari 3',
+    halaman: '1 dari 1',
     category: 'Persepsi Pelanggan & Kuadran IPA',
-    description: 'Analisis Importance-Performance Analysis (IPA) 4 kuadran terhubung live dengan Google Sheets.',
+    description: 'Rekapitulasi tingkat kepentingan & kinerja serta pemetaan Kuadran IPA terhubung live dengan Google Sheets.',
   },
 ];
 
@@ -181,8 +181,15 @@ export const FORM_BY_CODE: Record<FormCode, FormCatalogItem> = FORMS_CATALOG.red
 // === CHECKLIST SUPERVISION RUBRICS (04.03, 04.07, 04.08, 04.09, 04.10, 04.11) ===
 export interface ChecklistFormConfig {
   code: FormCode;
-  metaFields: { key: string; label: string; placeholder: string; defaultValue?: string }[];
+  metaFields: {
+    key: string;
+    label: string;
+    placeholder: string;
+    defaultValue?: string;
+    includeInDoc?: boolean;
+  }[];
   components: string[];
+  avgLabel: string;
   signatures: { roleLabel: string; position: string; defaultName: string }[];
 }
 
@@ -190,17 +197,17 @@ export const CHECKLIST_FORM_CONFIGS: Partial<Record<FormCode, ChecklistFormConfi
   'AIS-FRM-QLA.04.03': {
     code: 'AIS-FRM-QLA.04.03',
     metaFields: [
-      { key: 'namaSekolah', label: 'Nama Sekolah', placeholder: 'SMPIT / SMAIT Al-Andalus', defaultValue: 'SMAIT Pesantren Islam Internasional Al-Andalus' },
-      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026' },
-      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027' },
+      { key: 'namaSekolah', label: 'Nama Sekolah', placeholder: 'SMPIT / SMAIT Al-Andalus', defaultValue: 'SMAIT Pesantren Islam Internasional Al-Andalus', includeInDoc: true },
+      { key: 'hariTanggal', label: 'Hari /Tanggal', placeholder: 'Senin, 10 Desember 2026', includeInDoc: true },
+      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027', includeInDoc: false },
     ],
     components: [
       'Dokumen Kurikulum',
-      'Alur Tujuan Pembelajaran (ATP) dan Capaian Pembelajaran (CP)',
+      'ATP, CP',
       'SK Pembagian Tugas Mengajar Guru',
-      'Program Peningkatan Pencapaian Nilai UN / Asesmen Nasional',
-      'File Nilai UN / Asesmen tahun pelajaran sebelumnya',
-      'File Nilai Ijazah / STTB siswa tahun sebelumnya',
+      'Program Peningkatan Pencapaian Nilai UN',
+      'File Nilai UN tahun pelajaran sebelumnya',
+      'File Nilai Ijazah/STTB siswa tahun sebelumnya',
       'File foto kopi SKHUN dan Ijazah tahun sebelumnya',
       'Buku daftar kelas / buku leger',
       'Buku induk siswa',
@@ -208,128 +215,129 @@ export const CHECKLIST_FORM_CONFIGS: Partial<Record<FormCode, ChecklistFormConfi
       'Program Pengembangan Diri Siswa (Kegiatan Ekstrakurikuler)',
       'Buku Catatan Prestasi Siswa',
     ],
+    avgLabel: 'Nilai rata-rata = Jumlah. skor perolehan : 12',
     signatures: [
-      { roleLabel: 'Supervisor / Mengetahui,', position: 'Kepala Sekolah', defaultName: '' },
-      { roleLabel: 'Diperiksa bersama,', position: 'Kepala Tata Usaha', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Sekolah', defaultName: '' },
+      { roleLabel: '', position: 'Kepala TU', defaultName: '' },
     ],
   },
   'AIS-FRM-QLA.04.07': {
     code: 'AIS-FRM-QLA.04.07',
     metaFields: [
-      { key: 'namaSekolah', label: 'Nama Sekolah / Unit', placeholder: 'Perpustakaan Pusat Al-Andalus', defaultValue: 'Perpustakaan Pesantren Islam Internasional Al-Andalus' },
-      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026' },
-      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027' },
+      { key: 'hariTanggal', label: 'Hari /Tanggal', placeholder: 'Senin, 10 Desember 2026', includeInDoc: true },
+      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027', includeInDoc: false },
     ],
     components: [
       'Struktur pengelolaan perpustakaan',
       'Program pemanfaatan perpustakaan',
-      'Buku induk buku / koleksi pustaka',
-      'Kartu buku / katalogisasi',
+      'Buku induk buku perpustakaan',
+      'Kartu buku perpustakaan',
       'Daftar klasifikasi buku',
-      'Buku peminjaman dan pengembalian',
-      'Catatan kunjungan perpustakaan',
+      'Buku peminjaman',
+      'Catatan/data kunjungan perpustakaan',
       'Tata tertib perpustakaan',
     ],
+    avgLabel: 'Nilai rata-rata = Jml. skor perolehan : 8',
     signatures: [
-      { roleLabel: 'Supervisor / Mengetahui,', position: 'Kepala Sekolah', defaultName: '' },
-      { roleLabel: 'Penanggung Jawab,', position: 'Kepala Perpustakaan', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Sekolah', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Perpustakaan', defaultName: '' },
     ],
   },
   'AIS-FRM-QLA.04.08': {
     code: 'AIS-FRM-QLA.04.08',
     metaFields: [
-      { key: 'namaSekolah', label: 'Nama Sekolah / Unit', placeholder: 'Lab Komputer Putra / Putri', defaultValue: 'Laboratorium Komputer Al-Andalus' },
-      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026' },
-      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027' },
+      { key: 'hariTanggal', label: 'Hari /Tanggal', placeholder: 'Senin, 10 Desember 2026', includeInDoc: true },
+      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027', includeInDoc: false },
     ],
     components: [
-      'Struktur pengelolaan laboratorium komputer',
-      'Jadwal pemakaian laboratorium komputer',
-      'Tata tertib penggunaan laboratorium',
-      'Buku catatan inventaris dan pemeliharaan alat (hardware)',
-      'Buku catatan instalasi dan lisensi software',
+      'Struktur pengelolaan laboratorium',
+      'Jadwal pemakaian laboratorium',
+      'Tata tertib pemakaian laboratorium',
+      'Buku catatan alat pada laboratorium',
+      'Buku catatan software pada laboratorium',
     ],
+    avgLabel: 'Nilai rata-rata = Jlh. skor perolehan : 5',
     signatures: [
-      { roleLabel: 'Supervisor / Mengetahui,', position: 'Kepala Sekolah', defaultName: '' },
-      { roleLabel: 'Penanggung Jawab,', position: 'Kepala Lab. Komputer', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Sekolah', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Lab. Komputer', defaultName: '' },
     ],
   },
   'AIS-FRM-QLA.04.09': {
     code: 'AIS-FRM-QLA.04.09',
     metaFields: [
-      { key: 'namaSekolah', label: 'Nama Sekolah / Unit', placeholder: 'SMPIT / SMAIT Al-Andalus', defaultValue: 'Pesantren Islam Internasional Al-Andalus' },
-      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026' },
-      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027' },
+      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026', includeInDoc: true },
+      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027', includeInDoc: false },
     ],
     components: [
       'Sertifikat kepemilikan tanah',
-      'SK pendirian sekolah / madrasah',
+      'SK pendirian madrasah',
       'Buku induk barang inventaris',
       'Buku golongan barang inventaris',
       'Buku pembelian barang',
       'Buku penerimaan barang',
-      'Daftar inventaris ruang (DIR)',
-      'Buku stok barang habis pakai',
+      'Daftar inventaris ruang',
+      'Buku stok barang',
       'Kartu pemeliharaan barang',
       'Catatan penghapusan barang',
     ],
+    avgLabel: 'Nilai rata-rata= Jlh. skor perolehan : 10',
     signatures: [
-      { roleLabel: 'Supervisor / Mengetahui,', position: 'Kepala Sekolah', defaultName: '' },
-      { roleLabel: 'Penanggung Jawab,', position: 'Kepala Tata Usaha', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Sekolah', defaultName: '' },
+      { roleLabel: '', position: 'Kepala TU', defaultName: '' },
     ],
   },
   'AIS-FRM-QLA.04.10': {
     code: 'AIS-FRM-QLA.04.10',
     metaFields: [
-      { key: 'namaUnit', label: 'Unit Asrama / Pengasuhan', placeholder: 'Asrama Putra / Asrama Putri', defaultValue: 'Bidang Pengasuhan Putra Al-Andalus' },
-      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026' },
-      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027' },
+      { key: 'hariTanggal', label: 'Hari /Tanggal', placeholder: 'Senin, 10 Desember 2026', includeInDoc: true },
+      { key: 'tahunPelajaran', label: 'Tahun Pelajaran', placeholder: '2026/2027', defaultValue: '2026/2027', includeInDoc: false },
     ],
     components: [
-      'Program Penerimaan Santri Baru (PSB)',
-      'Laporan Penerimaan Santri Baru (PSB)',
-      'Buku Mutasi Siswa / Santri',
-      'Daftar Siswa / Santri per-kamar',
-      'Daftar Absen Siswa / Santri per-kamar',
-      'Tata tertib Siswa / Santri',
-      'Struktur Organisasi OSIS / Organisasi Santri',
+      'Program Penerimaan Siswa Baru (PSB)',
+      'Laporan PSB',
+      'Buku Mutasi Siswa',
+      'Daftar Siswa per-kamar',
+      'Daftar Absen Siswa per-kamar',
+      'Tata tertib Siswa',
+      'Struktur Organisasi OSIS',
       'Uraian Tugas Organisasi OSIS',
       'SK Penetapan Pengurus OSIS',
       'Program Kerja OSIS',
-      'Laporan / Dokumentasi Kegiatan OSIS',
-      'Program Pengembangan Diri (Tahfizh Al-Qur\'an)',
-      'Program Pengembangan Diri (Layanan Konseling)',
+      'Laporan/Dokumentasi Kegiatan OSIS',
+      'Program Pengembangan Diri Siswa (Tahfizh)',
+      'Program Pengembangan Diri Siswa (kegiatan layanan konseling)',
     ],
+    avgLabel: 'Nilai rata-rata = Jumlah skor perolehan : 13',
     signatures: [
-      { roleLabel: 'Supervisor / Mengetahui,', position: 'Kepala Bidang Pengasuhan', defaultName: '' },
-      { roleLabel: 'Diperiksa bersama,', position: 'Sekretaris Bidang', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Bidang Pengasuhan', defaultName: '' },
+      { roleLabel: '', position: 'Sekretaris Bidang', defaultName: '' },
     ],
   },
   'AIS-FRM-QLA.04.11': {
     code: 'AIS-FRM-QLA.04.11',
     metaFields: [
-      { key: 'namaSekolah', label: 'Nama Sekolah / Unit', placeholder: 'Unit Keuangan Al-Andalus', defaultValue: 'Pesantren Islam Internasional Al-Andalus' },
-      { key: 'hariTanggal', label: 'Hari / Tanggal', placeholder: 'Senin, 10 Desember 2026' },
-      { key: 'tahunPelajaran', label: 'Tahun Anggaran', placeholder: '2026/2027', defaultValue: '2026/2027' },
+      { key: 'hariTanggal', label: 'Hari /Tanggal', placeholder: 'Senin, 10 Desember 2026', includeInDoc: true },
+      { key: 'tahunPelajaran', label: 'Tahun Anggaran', placeholder: '2026/2027', defaultValue: '2026/2027', includeInDoc: false },
     ],
     components: [
-      'Rencana Kegiatan dan Anggaran Sekolah (RKAS)',
-      'Rincian penggunaan dana per-jenis anggaran',
-      'Buku Kas Umum (BKU)',
+      'Rencana Kerja Anggaran Sekolah (RKAS)',
+      'Rincian penggunaan dana perjenis anggaran',
+      'Buku Kas Umum',
       'Buku Pembantu Kas Tunai',
       'Buku Pembantu Bank',
       'Buku Pembantu Pajak',
-      'Laporan penerimaan & pengeluaran uang',
-      'Surat Setoran Pajak (SSP)',
+      'Laporan penerimaan dan pengeluaran uang',
+      'Surat setoran pajak (SSP)',
     ],
+    avgLabel: 'Nilai rata-rata = Jlh. skor perolehan : 8',
     signatures: [
-      { roleLabel: 'Supervisor / Mengetahui,', position: 'Kepala Sekolah', defaultName: '' },
-      { roleLabel: 'Penanggung Jawab,', position: 'Bendahara', defaultName: '' },
+      { roleLabel: '', position: 'Kepala Sekolah', defaultName: '' },
+      { roleLabel: '', position: 'Bendahara', defaultName: '' },
     ],
   },
 };
 
-// === FORM 04.04: SUPERVISI RENCANA PEMBELAJARAN (28 BUTIR, ASPEK A–I) ===
+// === FORM 04.04: INSTRUMEN SUPERVISI RENCANA PEMBELAJARAN (28 BUTIR, ASPEK A–I) ===
 export interface GroupedRubricAspect {
   code: string;
   title: string;
@@ -339,139 +347,139 @@ export interface GroupedRubricAspect {
 export const FORM_0404_ASPECTS: GroupedRubricAspect[] = [
   {
     code: 'A',
-    title: 'Identitas Mata Pelajaran / Modul Ajar',
+    title: 'Identitas',
     items: [
-      'Kelengkapan identitas (Satuan Pendidikan, Mata Pelajaran, Kelas/Semester, Materi Pokok, Alokasi Waktu)',
+      'Terdapat: satuan pendidikan, mata pelajaran, kelas, semester, materi pokok, dan alokasi waktu (jumlah pertemuan).',
     ],
   },
   {
     code: 'B',
-    title: 'Perumusan Tujuan Pembelajaran',
+    title: 'Perumusan Tujuan',
     items: [
-      'Kesesuaian tujuan pembelajaran dengan Capaian Pembelajaran (CP) / Kompetensi Dasar',
-      'Rumusan tujuan menggunakan kata kerja operasional yang terukur (ABCD)',
-      'Integrasi nilai-nilai keislaman / adab dalam rumusan tujuan pembelajaran',
+      'Kesesuaian dengan proses dan hasil belajar yang diharapkan dicapai.',
+      'Kesesuaian dengan kompetensi dasar.',
+      'Terdapat unsur audiens, behaviour, condition, dan degree (ABCD).',
     ],
   },
   {
     code: 'C',
     title: 'Perumusan Indikator Pencapaian Kompetensi',
     items: [
-      'Kesesuaian indikator dengan kompetensi dan tujuan pembelajaran',
-      'Kejelasan urutan indikator dari kemampuan berpikir dasar menuju tingkat tinggi (HOTS)',
-      'Indikator mencakup dimensi sikap, pengetahuan, dan keterampilan secara proporsional',
+      'Kesesuaian dengan kompetensi dasar.',
+      'Kesesuaian penggunaan kata kerja operasional dengan kompetensi yang diukur.',
+      'Kesesuaian dengan aspek sikap, pengetahuan, dan keterampilan.',
     ],
   },
   {
     code: 'D',
     title: 'Pemilihan Materi Pembelajaran',
     items: [
-      'Kesesuaian materi dengan tujuan dan indikator pencapaian kompetensi',
-      'Kebenaran substansi, kedalaman, dan sistematika penyusunan materi',
-      'Kesesuaian materi dengan karakteristik, tingkat perkembangan, dan kebutuhan santri',
-      'Keterkaitan materi dengan konteks kehidupan nyata dan wawasan kepesantrenan',
+      'Memuat fakta, konsep, prinsip, dan prosedur yang relevan.',
+      'Kesesuaian dengan tujuan pembelajaran.',
+      'Kesesuaian dengan karakteristik peserta didik.',
+      'Kesesuaian dengan alokasi waktu.',
     ],
   },
   {
     code: 'E',
-    title: 'Pemilihan Metode / Model / Pendekatan Pembelajaran',
+    title: 'Pemilihan Metode/Model/Pendekatan Pembelajaran',
     items: [
-      'Kesesuaian pendekatan/model/metode pembelajaran dengan tujuan dan karakteristik materi',
-      'Variasi metode yang mendorong keaktifan, kolaborasi, dan kemandirian santri',
-      'Kesesuaian metode dengan alokasi waktu yang tersedia',
+      'Kesesuaian dengan tujuan pembelajaran.',
+      'Kesesuaian dengan karakteristik dan perkembangan peserta didik.',
+      'Kesesuaian dengan alokasi waktu.',
     ],
   },
   {
     code: 'F',
     title: 'Pemilihan Media Pembelajaran',
     items: [
-      'Kesesuaian media pembelajaran dengan tujuan dan materi yang diajarkan',
-      'Kejelasan pemanfaatan media untuk mempermudah pemahaman santri',
-      'Ketersediaan dan kesiapan media/alat bantu pembelajaran di kelas',
+      'Kesesuaian dengan tujuan pembelajaran.',
+      'Kesesuaian dengan materi pembelajaran.',
+      'Kesesuaian dengan karakteristik peserta didik.',
     ],
   },
   {
     code: 'G',
     title: 'Pemilihan Sumber Belajar',
     items: [
-      'Kesesuaian sumber belajar dengan kurikulum, CP/ATP, dan karakteristik santri',
-      'Keragaman sumber belajar (buku teks, kitab rujukan, referensi digital/perpustakaan)',
-      'Kejelasan penulisan daftar sumber belajar yang mutakhir dan terverifikasi',
+      'Kesesuaian dengan kompetensi dasar.',
+      'Kesesuaian dengan materi pembelajaran.',
+      'Kesesuaian dengan karakteristik peserta didik.',
     ],
   },
   {
     code: 'H',
-    title: 'Langkah-Langkah Kegiatan Pembelajaran',
+    title: 'Langkah-langkah Pembelajaran',
     items: [
-      'Kegiatan pendahuluan memuat apersepsi, motivasi, doa/adab, dan penyampaian tujuan',
-      'Kegiatan inti disusun sistematis sesuai sintaks model pembelajaran yang dipilih',
-      'Kegiatan penutup memuat refleksi, simpulan, umpan balik, dan tindak lanjut',
-      'Pembagian alokasi waktu pada setiap tahapan pembelajaran rasional dan jelas',
+      'Kesesuaian dengan tujuan pembelajaran.',
+      'Menampilkan kegiatan pendahuluan, inti, dan penutup dengan jelas.',
+      'Kesesuaian penyajian dengan sistematika materi.',
+      'Kesesuaian alokasi waktu dengan cakupan materi.',
     ],
   },
   {
     code: 'I',
-    title: 'Penilaian / Asesmen Hasil Belajar',
+    title: 'Penilaian',
     items: [
-      'Kesesuaian teknik dan bentuk instrumen asesmen dengan indikator pencapaian',
-      'Kelengkapan instrumen soal/tugas (asesmen formatif dan sumatif)',
-      'Ketersediaan pedoman penskoran, kunci jawaban, dan rubrik penilaian',
-      'Rencana program remedial dan pengayaan berdasarkan hasil asesmen',
+      'Kesesuaian dengan teknik penilaian dan bentuk instrumen.',
+      'Kesesuaian dengan indikator pencapaian kompetensi.',
+      'Kesesuaian kunci jawaban dengan soal.',
+      'Kesesuaian pedoman penskoran/rubrik dengan soal/aspek penilaian.',
     ],
   },
 ];
 
-// === FORM 04.05: SUPERVISI ADMINISTRASI GURU (27 ITEM, BUKU KERJA 1–4) ===
+// === FORM 04.05: INSTRUMEN SUPERVISI ADMINISTRASI GURU (27 ITEM, BUKU KERJA 1–4) ===
 export const FORM_0405_GROUPS: GroupedRubricAspect[] = [
   {
     code: 'A',
-    title: 'Buku Kerja 1',
+    title: 'BUKU KERJA 1',
     items: [
-      'Standar Kompetensi Lulusan (SKL) / Capaian Pembelajaran (CP)',
-      'Silabus / Alur Tujuan Pembelajaran (ATP)',
-      'Rencana Pelaksanaan Pembelajaran (RPP) / Modul Ajar',
-      'Kriteria Ketuntasan Minimal (KKM) / KKTP',
+      'ATP, CP',
+      'Silabus',
+      'RPP',
+      'KKM',
     ],
   },
   {
     code: 'B',
-    title: 'Buku Kerja 2',
+    title: 'BUKU KERJA 2',
     items: [
       'Kode Etik Guru',
       'Ikrar Guru',
       'Tata Tertib Guru',
       'Pembiasaan Guru',
       'Kalender Pendidikan',
-      'Alokasi Waktu Efektif',
-      'Program Tahunan (Prota)',
-      'Program Semester (Promes)',
-      'Jurnal Agenda Guru',
+      'Alokasi Waktu',
+      'Program Tahunan',
+      'Program Semester',
+      'Jurnal Agenda guru',
     ],
   },
   {
     code: 'C',
-    title: 'Buku Kerja 3',
+    title: 'BUKU KERJA 3',
     items: [
-      'Daftar Hadir Siswa / Santri',
-      'Daftar Nilai Siswa / Santri',
-      'Penilaian Akhlak / Kepribadian Siswa',
-      'Analisis Hasil Ulangan / Asesmen',
-      'Program Perbaikan (Remedial) dan Pengayaan',
-      'Daftar Buku Pegangan Guru dan Siswa',
+      'Daftar hadir',
+      'Daftar Nilai',
+      'Penilaian Akhlak/Kepribadian',
+      'Analisis hasil Ulangan',
+      'Program Pembelajaran, Perbaikan, Pengayaan',
+      'Daftar Buku Pegangan Guru/Siswa',
       'Jadwal Mengajar',
       'Daya Serap Siswa',
-      'Kumpulan Kisi-Kisi Soal',
-      'Kumpulan Soal / Bank Soal',
-      'Analisis Butir Soal',
+      'Kumpulan Kisi-kisi Soal',
+      'Kumpulan Soal',
+      'Analisis Butir soal',
       'Perbaikan Soal',
     ],
   },
   {
     code: 'D',
-    title: 'Buku Kerja 4',
+    title: 'BUKU KERJA 4',
     items: [
       'Daftar Evaluasi Diri Kerja Guru',
-      'Program Tindak Lanjut Kerja Guru',
+      'Program Tindak lanjut',
     ],
   },
 ];
@@ -484,23 +492,24 @@ export interface TeacherMonitorItem {
 }
 
 export const FORM_0406_ITEMS: TeacherMonitorItem[] = [
-  { no: 1, kategori: 'Sopan Santun & Susila', pernyataan: 'Berpakaian rapi, syar\'i, dan menjadi teladan adab di lingkungan pesantren' },
-  { no: 2, kategori: 'Sopan Santun & Susila', pernyataan: 'Bertutur kata santun, lembut, dan menghormati sesama pendidik maupun santri' },
-  { no: 3, kategori: 'Menyampaikan Pendapat', pernyataan: 'Menyampaikan pendapat secara logis, objektif, dan konstruktif dalam rapat/forum' },
-  { no: 4, kategori: 'Menyampaikan Pendapat', pernyataan: 'Menerima masukan, kritik, dan saran perbaikan dengan sikap terbuka dan lapang dada' },
-  { no: 5, kategori: 'Menyampaikan Pendapat', pernyataan: 'Mampu berkomunikasi secara efektif dengan pimpinan, rekan kerja, dan wali santri' },
-  { no: 6, kategori: 'Kerjasama', pernyataan: 'Aktif berkolaborasi dalam tim kerja, kepanitiaan, dan program-program pesantren' },
-  { no: 7, kategori: 'Disiplin', pernyataan: 'Hadir tepat waktu pada jam masuk kelas, apel, rapat, dan kegiatan wajib pesantren' },
-  { no: 8, kategori: 'Disiplin', pernyataan: 'Mematuhi peraturan tata tertib kepegawaian serta prosedur mutu yang berlaku' },
-  { no: 9, kategori: 'Tanggung Jawab', pernyataan: 'Menyelesaikan tugas pengajaran dan administrasi guru tepat waktu sesuai target' },
-  { no: 10, kategori: 'Tanggung Jawab', pernyataan: 'Menjaga amanah fasilitas kelas serta mengawasi ketertiban santri selama KBM' },
-  { no: 11, kategori: 'Jiwa Pendidik', pernyataan: 'Menunjukkan semangat mengajar, inovasi metode, dan komitmen peningkatan mutu belajar' },
-  { no: 12, kategori: 'Kasih Sayang', pernyataan: 'Memperlakukan santri dengan adil, penuh perhatian, empati, dan pendekatan tarbawi' },
-  { no: 13, kategori: 'Kepribadian', pernyataan: 'Menjaga kestabilan emosi, kesabaran, dan keteladanan ibadah harian di pesantren' },
-  { no: 14, kategori: 'Kepribadian', pernyataan: 'Menunjukkan loyalitas, integritas, dan komitmen terhadap visi misi Al-Andalus' },
+  { no: 1, kategori: 'Sopan santun dan Susila', pernyataan: 'Kemampuan berperilaku guru sebagai panutan dan teladan' },
+  { no: 2, kategori: 'Sopan santun dan Susila', pernyataan: 'Kesopanan berpakaian, cara berbicara dan cara memperlakukan orang lain.' },
+  { no: 3, kategori: 'Menyampaikan Pendapat.', pernyataan: 'Kemampuan menghargai pendapat orang lain.' },
+  { no: 4, kategori: 'Menyampaikan Pendapat.', pernyataan: 'Kemampuan menyampaikan pendapat baik secara lisan maupun tulisan.' },
+  { no: 5, kategori: 'Menyampaikan Pendapat.', pernyataan: 'Kemampuan menerima saran dan kritikan dari orang lain.' },
+  { no: 6, kategori: 'Kerjasama', pernyataan: 'Kemampuan bekerja sama dengan teman sejawat.' },
+  { no: 7, kategori: 'Disiplin', pernyataan: 'Metaati peraturan yang berlaku di sekolah dan masyarakat.' },
+  { no: 8, kategori: 'Disiplin', pernyataan: 'Hadir tepat waktu sesuai dengan jadwal kerja yang ditetapkan.' },
+  { no: 9, kategori: 'Tanggung jawab', pernyataan: 'Bertanggung jawab bila melaksanakan tugas dinas.' },
+  { no: 10, kategori: 'Tanggung jawab', pernyataan: 'Melaksanakan tugas, tanpa menunda-nunda pekerjaan tugas itu.' },
+  { no: 11, kategori: 'Jiwa Pendidik', pernyataan: 'Berusaha untuk mengetahui dan memperhatikan keadaan siswanya.' },
+  { no: 12, kategori: 'Kasih sayang', pernyataan: 'Mengupayakan perkembangan yang optimal pada siswa.' },
+  { no: 13, kategori: 'Kepribadian', pernyataan: 'Kesediaan membimbing siswa belajar secara tulus ikhlas' },
+  { no: 14, kategori: 'Kepribadian', pernyataan: 'Kemampuan dapat mengendalikan emosi/marah.' },
 ];
 
 // === FORM 04.15 & 04.16: 16 PERNYATAAN EVALUASI PERSEPSI PELANGGAN (4 DIMENSI) ===
+// Persis mengikuti template PDF AIS-FRM-QLA.04.15, 04.16, dan backend Code.gs PERNYATAAN_IPA
 export interface SurveyStatement {
   no: number;
   dimensi: string;
@@ -508,89 +517,89 @@ export interface SurveyStatement {
 }
 
 export const SURVEY_STATEMENTS: SurveyStatement[] = [
-  // Dimensi 1: Layanan Akademik & Kurikulum (1-4)
+  // Dimensi 1: Fasilitas dan Lingkungan (1-4)
   {
     no: 1,
-    dimensi: 'Layanan Akademik & Kurikulum',
-    pernyataan: 'Kualitas kurikulum terpadu (Mapel Umum, Diniyah/Syar\'i, dan Tahfizh Al-Qur\'an) sesuai harapan.',
+    dimensi: 'Fasilitas dan Lingkungan',
+    pernyataan: 'Kebersihan lingkungan pesantren terjaga dengan baik',
   },
   {
     no: 2,
-    dimensi: 'Layanan Akademik & Kurikulum',
-    pernyataan: 'Kompetensi, kedisiplinan, dan metode pengajaran para asatidz/guru mudah dipahami santri.',
+    dimensi: 'Fasilitas dan Lingkungan',
+    pernyataan: 'Fasilitas belajar seperti ruang kelas, perpustakaan, dan alat belajar memadai',
   },
   {
     no: 3,
-    dimensi: 'Layanan Akademik & Kurikulum',
-    pernyataan: 'Program bimbingan tahfizh, bahasa Arab, dan bahasa Inggris berjalan efektif dan terukur.',
+    dimensi: 'Fasilitas dan Lingkungan',
+    pernyataan: 'Ketersediaan asrama yang nyaman dan layak huni',
   },
   {
     no: 4,
-    dimensi: 'Layanan Akademik & Kurikulum',
-    pernyataan: 'Pelaporan perkembangan belajar dan hasil evaluasi akademik disampaikan secara transparan dan tepat waktu.',
+    dimensi: 'Fasilitas dan Lingkungan',
+    pernyataan: 'Sarana ibadah yang memadai dan terjaga kebersihannya',
   },
-  // Dimensi 2: Pengasuhan & Pembinaan Karakter (5-8)
+  // Dimensi 2: Kualitas Pengajaran dan Kurikulum (5-8)
   {
     no: 5,
-    dimensi: 'Pengasuhan & Pembinaan Karakter',
-    pernyataan: 'Pembinaan akhlak, adab, dan ibadah harian santri di asrama terlaksana dengan baik.',
+    dimensi: 'Kualitas Pengajaran dan Kurikulum',
+    pernyataan: 'Kurikulum pembelajaran sesuai dengan kebutuhan santri',
   },
   {
     no: 6,
-    dimensi: 'Pengasuhan & Pembinaan Karakter',
-    pernyataan: 'Pendampingan dan perhatian musyrif/musyrifah terhadap kondisi psikologis dan keseharian santri memadai.',
+    dimensi: 'Kualitas Pengajaran dan Kurikulum',
+    pernyataan: 'Kompetensi tenaga pendidik dalam mengajar memadai',
   },
   {
     no: 7,
-    dimensi: 'Pengasuhan & Pembinaan Karakter',
-    pernyataan: 'Penerapan disiplin dan tata tertib pesantren dilaksanakan secara adil, konsisten, dan mendidik.',
+    dimensi: 'Kualitas Pengajaran dan Kurikulum',
+    pernyataan: 'Pembelajaran berbasis nilai-nilai Islami diterapkan dengan baik',
   },
   {
     no: 8,
-    dimensi: 'Pengasuhan & Pembinaan Karakter',
-    pernyataan: 'Kegiatan ekstrakurikuler dan pengembangan minat bakat santri mendukung potensi diri secara optimal.',
+    dimensi: 'Kualitas Pengajaran dan Kurikulum',
+    pernyataan: 'Bimbingan akademik dan non-akademik tersedia dengan baik',
   },
-  // Dimensi 3: Sarana, Prasarana & Kesejahteraan (9-12)
+  // Dimensi 3: Layanan Administrasi dan Komunikasi (9-12)
   {
     no: 9,
-    dimensi: 'Sarana, Prasarana & Kesejahteraan',
-    pernyataan: 'Kelayakan, kebersihan, dan kenyamanan ruang kelas, masjid, serta lingkungan belajar terjaga.',
+    dimensi: 'Layanan Administrasi dan Komunikasi',
+    pernyataan: 'Kemudahan dalam proses pendaftaran dan administrasi',
   },
   {
     no: 10,
-    dimensi: 'Sarana, Prasarana & Kesejahteraan',
-    pernyataan: 'Kebersihan dan kenyamanan fasilitas asrama, kamar mandi, serta sarana sanitasi santri terpelihara.',
+    dimensi: 'Layanan Administrasi dan Komunikasi',
+    pernyataan: 'Kecepatan dalam merespons pertanyaan dan keluhan',
   },
   {
     no: 11,
-    dimensi: 'Sarana, Prasarana & Kesejahteraan',
-    pernyataan: 'Kualitas, variasi gizi, dan higienitas makanan harian santri di dapur/kantin sesuai standar.',
+    dimensi: 'Layanan Administrasi dan Komunikasi',
+    pernyataan: 'Transparansi dalam biaya pendidikan dan layanan pesantren',
   },
   {
     no: 12,
-    dimensi: 'Sarana, Prasarana & Kesejahteraan',
-    pernyataan: 'Layanan kesehatan klinik pesantren (UKS/Poskestren) dan keamanan 24 jam sigap dan terpercaya.',
+    dimensi: 'Layanan Administrasi dan Komunikasi',
+    pernyataan: 'Komunikasi antara pihak pesantren dan wali santri berjalan baik',
   },
-  // Dimensi 4: Komunikasi, Administrasi & Pelayanan (13-16)
+  // Dimensi 4: Pembinaan Karakter dan Kegiatan Ekstrakurikuler (13-16)
   {
     no: 13,
-    dimensi: 'Komunikasi, Administrasi & Pelayanan',
-    pernyataan: 'Kecepatan dan keramahan pelayanan staf administrasi, tata usaha, serta layanan informasi pesantren.',
+    dimensi: 'Pembinaan Karakter dan Kegiatan Ekstrakurikuler',
+    pernyataan: 'Kegiatan keagamaan seperti kajian rutin dan hafalan Al-Qur\'an berjalan dengan baik',
   },
   {
     no: 14,
-    dimensi: 'Komunikasi, Administrasi & Pelayanan',
-    pernyataan: 'Kemudahan akses komunikasi wali santri dengan wali kelas, musyrif, dan pihak manajemen.',
+    dimensi: 'Pembinaan Karakter dan Kegiatan Ekstrakurikuler',
+    pernyataan: 'Kegiatan ekstrakurikuler mendukung pengembangan minat dan bakat santri',
   },
   {
     no: 15,
-    dimensi: 'Komunikasi, Administrasi & Pelayanan',
-    pernyataan: 'Kejelasan informasi dan transparansi sistem administrasi pembayaran keuangan pesantren.',
+    dimensi: 'Pembinaan Karakter dan Kegiatan Ekstrakurikuler',
+    pernyataan: 'Pembinaan karakter dan akhlak santri berjalan dengan baik',
   },
   {
     no: 16,
-    dimensi: 'Komunikasi, Administrasi & Pelayanan',
-    pernyataan: 'Kecepatan tindak lanjut pihak pesantren atas keluhan, masukan, maupun saran dari wali santri.',
+    dimensi: 'Pembinaan Karakter dan Kegiatan Ekstrakurikuler',
+    pernyataan: 'Santri mendapatkan bimbingan dalam penerapan nilai-nilai Islam',
   },
 ];
 

@@ -2,7 +2,6 @@ import { Fragment, useState } from 'react';
 import {
   FORM_0404_ASPECTS,
   FORM_BY_CODE,
-  formatIndonesianDate,
   getForm0404Predicate,
 } from '../../config/formsCatalog';
 import { AppSettings, DocExportPayload, NavView } from '../../types/sipm';
@@ -39,20 +38,55 @@ export function Form0404({ settings, onNavigate, onArchiveUpdated }: Form0404Pro
   const predikat = getForm0404Predicate(nilai);
 
   const buildDocPayload = (): DocExportPayload => {
+    const styledRows: (string | { text: string; colSpan?: number; rowSpan?: number; align?: 'left' | 'center' | 'right'; bold?: boolean; shaded?: boolean })[][] = [];
     const tableRows: string[][] = [];
     let flatIdx = 0;
+
     for (const aspect of FORM_0404_ASPECTS) {
+      styledRows.push([
+        { text: `${aspect.code}.`, align: 'center', bold: true },
+        { text: aspect.title, bold: true },
+        { text: '', colSpan: 4, shaded: true },
+      ]);
       tableRows.push([`${aspect.code}. ${aspect.title}`, '__SPAN__', '__SPAN__', '__SPAN__']);
       for (const item of aspect.items) {
+        const s = scores[flatIdx];
+        styledRows.push([
+          { text: '', align: 'center' },
+          { text: item },
+          { text: s === 1 ? 'X' : '', align: 'center', bold: true },
+          { text: s === 2 ? 'X' : '', align: 'center', bold: true },
+          { text: s === 3 ? 'X' : '', align: 'center', bold: true },
+          { text: s === 4 ? 'X' : '', align: 'center', bold: true },
+        ]);
         tableRows.push([
           String(flatIdx + 1),
           item,
-          String(scores[flatIdx]),
+          String(s),
           notes[flatIdx] || '-',
         ]);
         flatIdx++;
       }
     }
+
+    const c1 = scores.filter((s) => s === 1).length;
+    const c2 = scores.filter((s) => s === 2).length * 2;
+    const c3 = scores.filter((s) => s === 3).length * 3;
+    const c4 = scores.filter((s) => s === 4).length * 4;
+
+    styledRows.push([
+      { text: '' },
+      { text: 'Jumlah Skor', bold: true },
+      { text: String(c1), align: 'center', bold: true },
+      { text: String(c2), align: 'center', bold: true },
+      { text: String(c3), align: 'center', bold: true },
+      { text: String(c4), align: 'center', bold: true },
+    ]);
+    styledRows.push([
+      { text: '' },
+      { text: 'Total', bold: true },
+      { text: `${totalSkor}`, colSpan: 4, align: 'center', bold: true },
+    ]);
 
     return {
       action: 'exportToGoogleDoc',
@@ -61,41 +95,63 @@ export function Form0404({ settings, onNavigate, onArchiveUpdated }: Form0404Pro
       revisi: catalog.revisi,
       tanggalTerbit: catalog.tanggalTerbit,
       halaman: catalog.halaman,
+      metaLayout: 'boxed-2col',
       metaFields: [
         { label: 'Nama Sekolah', value: namaSekolah },
+        { label: 'Kelas/Semester', value: kelasSemester },
         { label: 'Nama Guru', value: namaGuru },
-        { label: 'Mata Pelajaran', value: namaPelajaran },
-        { label: 'Kelas / Semester', value: kelasSemester },
         { label: 'Tahun Pelajaran', value: tahunPelajaran },
+        { label: 'Nama Pelajaran', value: namaPelajaran },
       ],
+      introBlock: {
+        lines: [
+          'Petunjuk : Berikan nilai (skor) pada aspek penilaian dengan cara menyilang (X) sel di bawah angka 1, 2, 3 atau 4. Semakin baik (lengkap) yang ditampilkan semakin tinggi nilainya.',
+        ],
+      },
       sections: [
         {
           type: 'table',
-          title: 'Instrumen Telaah Rencana Pembelajaran (28 Butir — Aspek A s.d. I)',
-          headers: ['No', 'Aspek / Butir Pengamatan', 'Skor (1–4)', 'Catatan'],
+          compact: true,
+          headers: ['No.', 'Aspek Penilaian', '1', '2', '3', '4'],
+          headerRows: [
+            [
+              { label: 'No.', rowSpan: 2 },
+              { label: 'Aspek Penilaian', rowSpan: 2 },
+              { label: 'Skor', colSpan: 4 },
+            ],
+            [{ label: '1' }, { label: '2' }, { label: '3' }, { label: '4' }],
+          ],
           rows: tableRows,
-          colAligns: ['center', 'left', 'center', 'left'],
-          footerRow: ['', 'JUMLAH SKOR / NILAI AKHIR', `${totalSkor} / ${MAX_SCORE}`, `Nilai: ${nilai.toFixed(1)} (${predikat})`],
+          styledRows,
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center'],
+        },
+        {
+          type: 'formula',
+          threeColBox: {
+            left: 'Nilai = Jumlah skor yang diperoleh x 100\nJumlah skor maksimal (112)',
+            center: `Nilai = ${nilai.toFixed(1)} (${predikat})`,
+            rightTitle: 'Keterangan:',
+            rightLines: [
+              '91 – 100 = Amat Baik',
+              '76 – 90 = Baik',
+              '61 – 75 = Cukup',
+              '51 – 60 = Sedang',
+              '≤ 50 = Kurang',
+            ],
+          },
         },
         {
           type: 'text',
-          title: 'Kesimpulan & Tindak Lanjut',
+          title: 'Kesimpulan:',
           content: kesimpulan,
         },
       ],
-      summaryLines: [
-        `Jumlah Skor = ${totalSkor} dari skor maksimal ${MAX_SCORE} (28 butir × 4)`,
-        `Rumus: Nilai = (Jumlah Skor / 112) × 100 = ${nilai.toFixed(1)} — Predikat: ${predikat}`,
-        'Kriteria Predikat: 91–100 (Amat Baik) | 76–90 (Baik) | 61–75 (Cukup) | 51–60 (Sedang) | < 50 (Kurang)',
-      ],
+      summaryLines: [],
       signatures: [
-        {
-          roleLabel: 'Supervisor,',
-          position: 'Kepala Sekolah',
-          name: kepalaSekolah,
-          dateLocation: `Bogor, ${formatIndonesianDate()}`,
-        },
+        { roleLabel: '', position: '\u00A0', name: '' },
+        { roleLabel: '', position: 'Kepala Sekolah', name: kepalaSekolah },
       ],
+      signatureStyle: 'boxed',
       fileNameSuffix: `${(namaGuru || 'Guru').replace(/\s+/g, '_')}_${tahunPelajaran.replace(/\//g, '-')}`,
       periode: tahunPelajaran,
       ringkasan: `${namaGuru || 'Guru'} (${namaPelajaran || 'Mapel'}) · Nilai ${nilai.toFixed(1)} (${predikat})`,

@@ -40,25 +40,59 @@ export interface MetaField {
   value: string;
 }
 
+export interface DocHeaderCell {
+  label: string;
+  colSpan?: number;
+  rowSpan?: number;
+}
+
+export interface DocTableCell {
+  text: string;
+  colSpan?: number;
+  rowSpan?: number;
+  align?: 'left' | 'center' | 'right';
+  bold?: boolean;
+  shaded?: boolean;
+}
+
 export interface DocTableSection {
   type: 'table';
   title?: string;
   headers: string[];
+  headerRows?: DocHeaderCell[][];
   rows: string[][];
+  styledRows?: (string | DocTableCell)[][];
   colAligns?: ('left' | 'center' | 'right')[];
   footerRow?: string[];
+  compact?: boolean;
 }
 
 export interface DocTextSection {
   type: 'text';
   title: string;
   content: string;
+  plain?: boolean;
 }
 
-export type DocSection = DocTableSection | DocTextSection;
+export interface DocFormulaSection {
+  type: 'formula';
+  lines?: string[];
+  tableTitle?: string;
+  tableRows?: string[][];
+  tableCols?: number;
+  threeColBox?: {
+    left: string;
+    center: string;
+    rightTitle: string;
+    rightLines: string[];
+  };
+  footnote?: string;
+}
+
+export type DocSection = DocTableSection | DocTextSection | DocFormulaSection;
 
 export interface DocSignature {
-  roleLabel: string; // e.g., "Disiapkan oleh," / "Mengetahui,"
+  roleLabel: string; // e.g., "Disiapkan oleh," / "Mengetahui," or ""
   position: string;  // e.g., "Kepala Sekolah"
   name: string;      // printed name or placeholder line
   dateLocation?: string; // e.g., "Bogor, 10 Desember 2026"
@@ -72,9 +106,15 @@ export interface DocExportPayload {
   tanggalTerbit: string;
   halaman: string;
   metaFields: MetaField[];
+  metaLayout?: 'colon' | 'boxed-2col' | 'boxed-1col' | 'inline-checklist';
+  introBlock?: {
+    title?: string;
+    lines: string[];
+  };
   sections: DocSection[];
   summaryLines: string[];
   signatures: DocSignature[];
+  signatureStyle?: 'open' | 'boxed' | 'right-only';
   fileNameSuffix: string;
   periode: string;
   ringkasan: string;
