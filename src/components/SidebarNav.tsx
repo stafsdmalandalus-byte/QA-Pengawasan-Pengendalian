@@ -15,12 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { FORM_BY_CODE, FORMS_CATALOG } from '../config/formsCatalog';
-import { FormCategory, NavView, UserRole } from '../types/sipm';
+import { FormCategory, NavView, UserRole, UserVisibleView } from '../types/sipm';
 import { BrandLogo } from './BrandLogo';
 
 interface SidebarNavProps {
   activeView: NavView;
   userRole: UserRole;
+  allowedViews: UserVisibleView[];
+  homeView: NavView;
   logoUrl: string;
   archiveCount: number;
   mobileOpen: boolean;
@@ -62,6 +64,8 @@ const SIDEBAR_GROUPS: {
 export function SidebarNav({
   activeView,
   userRole,
+  allowedViews,
+  homeView,
   logoUrl,
   archiveCount,
   mobileOpen,
@@ -70,6 +74,18 @@ export function SidebarNav({
   onToggleCollapse,
   onNavigate,
 }: SidebarNavProps) {
+  const allowedSet = new Set<UserVisibleView>(allowedViews);
+  const isViewVisible = (view: UserVisibleView) =>
+    userRole === 'admin' || allowedSet.has(view);
+  const showDashboard = isViewVisible('dashboard');
+  const showLayananSurvey = isViewVisible('layanan-survey');
+  const showArchive = isViewVisible('archive');
+  const visibleGroups = SIDEBAR_GROUPS.map((group) => ({
+    ...group,
+    items: FORMS_CATALOG.filter(
+      (f) => f.category === group.category && isViewVisible(f.code)
+    ),
+  })).filter((group) => group.items.length > 0);
   const [openGroups, setOpenGroups] = useState<Record<FormCategory, boolean>>(() => {
     const activeForm =
       activeView !== 'dashboard' &&
@@ -131,8 +147,8 @@ export function SidebarNav({
       >
         <button
           type="button"
-          onClick={() => onNavigate('dashboard')}
-          title="Dashboard Utama SIPM-QA"
+          onClick={() => onNavigate(homeView)}
+          title={userRole === 'admin' ? 'Dashboard Utama SIPM-QA' : 'Beranda SIPM-QA'}
           className={`flex items-center text-left min-w-0 cursor-pointer ${
             isCollapsedDesktop ? 'justify-center' : 'gap-2.5 flex-1'
           }`}
@@ -194,44 +210,50 @@ export function SidebarNav({
         )}
 
         {/* 1. Dashboard Utama & Rekapan Survei Non-Formulir */}
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => onNavigate('dashboard')}
-            title="Dashboard Utama"
-            className={`w-full flex items-center rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              isCollapsedDesktop ? 'justify-center h-10 px-0' : 'gap-2.5 px-3 py-2'
-            } ${
-              activeView === 'dashboard'
-                ? 'bg-[#065F46] text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100/80'
-            }`}
-          >
-            <LayoutDashboard className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span>Dashboard Utama</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('layanan-survey')}
-            title="Rekapan Kepuasan Layanan (Jawaban Formulir 2)"
-            className={`w-full flex items-center rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              isCollapsedDesktop ? 'justify-center h-10 px-0' : 'gap-2.5 px-3 py-2'
-            } ${
-              activeView === 'layanan-survey'
-                ? 'bg-[#065F46] text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100/80'
-            }`}
-          >
-            <PieChart className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && (
-              <span className="truncate">Rekapan Kepuasan Layanan</span>
+        {(showDashboard || showLayananSurvey) && (
+          <div className="space-y-1">
+            {showDashboard && (
+              <button
+                type="button"
+                onClick={() => onNavigate('dashboard')}
+                title="Dashboard Utama"
+                className={`w-full flex items-center rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  isCollapsedDesktop ? 'justify-center h-10 px-0' : 'gap-2.5 px-3 py-2'
+                } ${
+                  activeView === 'dashboard'
+                    ? 'bg-[#065F46] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-100/80'
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4 shrink-0" />
+                {!isCollapsedDesktop && <span>Dashboard Utama</span>}
+              </button>
             )}
-          </button>
-        </div>
+
+            {showLayananSurvey && (
+              <button
+                type="button"
+                onClick={() => onNavigate('layanan-survey')}
+                title="Rekapan Kepuasan Layanan (Jawaban Formulir 2)"
+                className={`w-full flex items-center rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  isCollapsedDesktop ? 'justify-center h-10 px-0' : 'gap-2.5 px-3 py-2'
+                } ${
+                  activeView === 'layanan-survey'
+                    ? 'bg-[#065F46] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-100/80'
+                }`}
+              >
+                <PieChart className="w-4 h-4 shrink-0" />
+                {!isCollapsedDesktop && (
+                  <span className="truncate">Rekapan Kepuasan Layanan</span>
+                )}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Section Label */}
-        {!isCollapsedDesktop && (
+        {!isCollapsedDesktop && visibleGroups.length > 0 && (
           <div className="px-3 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Formulir Standar PDM
           </div>
@@ -239,9 +261,9 @@ export function SidebarNav({
 
         {/* 2–5. Collapsible Category Accordions (or Icon Rail when collapsed) */}
         <div className={isCollapsedDesktop ? 'space-y-1.5' : 'space-y-1.5'}>
-          {SIDEBAR_GROUPS.map((group) => {
+          {visibleGroups.map((group) => {
             const Icon = group.icon;
-            const items = FORMS_CATALOG.filter((f) => f.category === group.category);
+            const items = group.items;
             const hasActiveChild = items.some((it) => it.code === activeView);
             const isOpen = openGroups[group.category];
 
@@ -347,32 +369,34 @@ export function SidebarNav({
           isCollapsedDesktop ? 'p-2 space-y-1.5' : 'p-3 space-y-1'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => onNavigate('archive')}
-          title="Arsip & Riwayat Dokumen"
-          className={`w-full flex items-center rounded-lg text-xs font-semibold transition-colors cursor-pointer relative ${
-            isCollapsedDesktop ? 'justify-center h-10 px-0' : 'justify-between px-3 py-2'
-          } ${
-            activeView === 'archive'
-              ? 'bg-[#1E3A8A] text-white'
-              : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <FolderArchive className="w-4 h-4 shrink-0" />
-            {!isCollapsedDesktop && <span>Arsip &amp; Riwayat</span>}
-          </span>
-          {!isCollapsedDesktop && archiveCount > 0 && (
-            <span
-              className={`font-mono text-[11px] tabular-nums ${
-                activeView === 'archive' ? 'text-blue-200' : 'text-slate-400'
-              }`}
-            >
-              {archiveCount}
+        {showArchive && (
+          <button
+            type="button"
+            onClick={() => onNavigate('archive')}
+            title="Arsip & Riwayat Dokumen"
+            className={`w-full flex items-center rounded-lg text-xs font-semibold transition-colors cursor-pointer relative ${
+              isCollapsedDesktop ? 'justify-center h-10 px-0' : 'justify-between px-3 py-2'
+            } ${
+              activeView === 'archive'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <FolderArchive className="w-4 h-4 shrink-0" />
+              {!isCollapsedDesktop && <span>Arsip &amp; Riwayat</span>}
             </span>
-          )}
-        </button>
+            {!isCollapsedDesktop && archiveCount > 0 && (
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  activeView === 'archive' ? 'text-blue-200' : 'text-slate-400'
+                }`}
+              >
+                {archiveCount}
+              </span>
+            )}
+          </button>
+        )}
 
         <button
           type="button"

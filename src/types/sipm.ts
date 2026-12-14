@@ -17,6 +17,7 @@ export type FormCode =
   | 'AIS-FRM-QLA.04.16';
 
 export type NavView = 'dashboard' | 'layanan-survey' | 'archive' | 'settings' | FormCode;
+export type UserVisibleView = Exclude<NavView, 'settings'>;
 
 export type FormCategory =
   | 'Akademik & Potensi Santri'
@@ -207,6 +208,7 @@ export interface AppSettings {
   logoUrl: string;
   tahunPelajaranDefault: string;
   namaUnitDefault: string;
+  userAllowedViews?: UserVisibleView[];
 }
 
 export type UserRole = 'admin' | 'user';

@@ -30,6 +30,10 @@
           "maxLength": 160,
           "description": "Default institution unit name."
         },
+        "userAllowedViews": {
+          "type": "array",
+          "description": "Bounded allowlist of menu and form keys visible to the User role."
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,

@@ -94,29 +94,54 @@ function loadStaticAuthRecord(): StaticAuthRecord {
   }
 }
 
-export async function checkAuthEnvironment(): Promise<{
+export interface AuthEnvironmentStatus {
   mode: AuthMode;
   configured: boolean;
-}> {
+  adminConfigured: boolean;
+  adminSource: 'env' | 'claimed' | 'unconfigured';
+}
+
+export async function checkAuthEnvironment(): Promise<AuthEnvironmentStatus> {
   try {
     const res = await fetch('/api/auth/status');
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('application/json')) {
-      return { mode: 'static', configured: true };
+      return {
+        mode: 'static',
+        configured: true,
+        adminConfigured: false,
+        adminSource: 'unconfigured',
+      };
     }
     const json = (await res.json()) as {
       status?: string;
-      data?: { configured?: boolean };
+      data?: {
+        configured?: boolean;
+        adminConfigured?: boolean;
+        adminSource?: 'env' | 'claimed' | 'unconfigured';
+      };
     };
     if (json.status === 'success' && json.data) {
       return {
         mode: 'server',
         configured: Boolean(json.data.configured),
+        adminConfigured: Boolean(json.data.adminConfigured),
+        adminSource: json.data.adminSource || 'unconfigured',
       };
     }
-    return { mode: 'static', configured: true };
+    return {
+      mode: 'static',
+      configured: true,
+      adminConfigured: false,
+      adminSource: 'unconfigured',
+    };
   } catch {
-    return { mode: 'static', configured: true };
+    return {
+      mode: 'static',
+      configured: true,
+      adminConfigured: false,
+      adminSource: 'unconfigured',
+    };
   }
 }
 
@@ -162,6 +187,58 @@ export async function authenticatePortal(
     token: `static-${bytesToHex(randomBytes)}`,
     source: 'static',
   };
+}
+
+export async function authenticateAdminPasscode(
+  adminConfigured: boolean,
+  password: string
+): Promise<{ token: string; source: AuthSource }> {
+  const endpoint = adminConfigured ? '/api/auth/admin/login' : '/api/auth/admin/setup';
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Server autentikasi tidak tersedia pada mode statis. Gunakan login Akun Google Admin.'
+    );
+  }
+  const json = (await res.json()) as {
+    status?: string;
+    message?: string;
+    data?: { token?: string; source?: 'env' | 'claimed' };
+  };
+  if (!res.ok || json.status !== 'success' || !json.data?.token) {
+    throw new Error(json.message || 'Sandi khusus Admin tidak valid.');
+  }
+  return {
+    token: json.data.token,
+    source: json.data.source || 'claimed',
+  };
+}
+
+export async function changeAdminPasscode(
+  authToken: string | null,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  if (!authToken) {
+    throw new Error('Sesi login Admin tidak ditemukan.');
+  }
+  const res = await fetch('/api/auth/admin/change-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken}`,
+    },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const json = (await res.json()) as { status?: string; message?: string };
+  if (!res.ok || json.status !== 'success') {
+    throw new Error(json.message || 'Gagal memperbarui sandi khusus Admin.');
+  }
 }
 
 export async function changePortalPassword(

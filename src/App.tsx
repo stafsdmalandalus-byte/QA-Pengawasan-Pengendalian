@@ -18,10 +18,16 @@ import { Form0416 } from './components/forms/Form0416';
 import { LayananSurveyRecapView } from './components/LayananSurveyRecapView';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
-import { CHECKLIST_FORM_CONFIGS, DEFAULT_LOGO_URL, FORM_BY_CODE } from './config/formsCatalog';
+import {
+  CHECKLIST_FORM_CONFIGS,
+  DEFAULT_LOGO_URL,
+  DEFAULT_USER_ALLOWED_VIEWS,
+  FORM_BY_CODE,
+  sanitizeUserAllowedViews,
+} from './config/formsCatalog';
 import { SAMPLE_SURVEY_RESPONSES } from './data/sampleData';
 import { auth, FIREBASE_PROJECT_ID, googleProvider } from './firebase';
-import { AuthSource } from './services/authClient';
+import { authenticateAdminPasscode, AuthSource } from './services/authClient';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   checkUserIsAdmin,
@@ -52,6 +58,7 @@ import {
   SurveyResponse,
   SurveySyncStatus,
   UserRole,
+  UserVisibleView,
 } from './types/sipm';
 
 const SIDEBAR_COLLAPSED_KEY = 'sipm_qa_sidebar_collapsed_v1';
@@ -65,6 +72,7 @@ export default function App() {
   const [cloudUpdatedAt, setCloudUpdatedAt] = useState('');
   const lastSyncedGasRef = useRef<string | null>(null);
   const autoSeededCloudRef = useRef(false);
+  const serverUpdatedAtRef = useRef<number>(0);
 
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -105,9 +113,37 @@ export default function App() {
     return '';
   });
 
+  const [focusedFormView] = useState<FormCode | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = (params.get('fokus') || params.get('form') || '').trim();
+      if (raw && raw in FORM_BY_CODE) {
+        return raw as FormCode;
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+    return null;
+  });
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [localArchive, setLocalArchive] = useState<ArchiveRecord[]>(() => loadLocalArchive());
   const [cloudArchive, setCloudArchive] = useState<ArchiveRecord[]>([]);
+
+  const allowedByAdmin = useMemo(
+    () => sanitizeUserAllowedViews(settings.userAllowedViews),
+    [settings.userAllowedViews]
+  );
+
+  const effectiveAllowedViews = useMemo<UserVisibleView[]>(() => {
+    if (focusedFormView && allowedByAdmin.includes(focusedFormView)) {
+      return [focusedFormView];
+    }
+    return allowedByAdmin;
+  }, [allowedByAdmin, focusedFormView]);
+
+  const userHomeView: UserVisibleView =
+    effectiveAllowedViews[0] ?? DEFAULT_USER_ALLOWED_VIEWS[0];
 
   const hasInitialGas = settings.gasUrl.trim().length > 0 || pendingUrlGas.length > 0;
 
@@ -241,6 +277,9 @@ export default function App() {
         const serverData = await fetchServerSettings(authToken);
         if (cancelled) return;
         if (serverData) {
+          serverUpdatedAtRef.current = serverData.updatedAt
+            ? Date.parse(serverData.updatedAt) || 0
+            : 0;
           effective = {
             ...effective,
             gasUrl: pendingUrlGas || serverData.gasUrl?.trim() || effective.gasUrl,
@@ -252,6 +291,9 @@ export default function App() {
             tahunPelajaranDefault:
               serverData.tahunPelajaranDefault?.trim() || effective.tahunPelajaranDefault,
             namaUnitDefault: serverData.namaUnitDefault?.trim() || effective.namaUnitDefault,
+            userAllowedViews: serverData.userAllowedViews
+              ? sanitizeUserAllowedViews(serverData.userAllowedViews)
+              : effective.userAllowedViews,
           };
         }
       }
@@ -267,6 +309,10 @@ export default function App() {
           if (cancelled || !cloudRes.exists) return;
           setCloudSynced(true);
           setCloudUpdatedAt(cloudRes.updatedAt || '');
+          const cloudTime = cloudRes.updatedAt ? Date.parse(cloudRes.updatedAt) || 0 : 0;
+          if (serverUpdatedAtRef.current > 0 && serverUpdatedAtRef.current > cloudTime) {
+            return;
+          }
           const merged: AppSettings = {
             ...loadSettings(),
             gasUrl: cloudRes.settings.gasUrl?.trim() || pendingUrlGas || '',
@@ -277,6 +323,7 @@ export default function App() {
               cloudRes.settings.tahunPelajaranDefault || loadSettings().tahunPelajaranDefault,
             namaUnitDefault:
               cloudRes.settings.namaUnitDefault || loadSettings().namaUnitDefault,
+            userAllowedViews: sanitizeUserAllowedViews(cloudRes.settings.userAllowedViews),
           };
           setSettings(merged);
           saveSettings(merged);
@@ -338,6 +385,7 @@ export default function App() {
     setAuthSource(source);
     setUserRole(role);
     setFirebaseUser(fbUser ?? null);
+    setActiveView(role === 'admin' ? 'dashboard' : userHomeView);
     setAuthToken(token);
   };
 
@@ -350,6 +398,7 @@ export default function App() {
       }
       setFirebaseUser(cred.user);
       setUserRole('admin');
+      setActiveView('dashboard');
       return null;
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
@@ -360,9 +409,25 @@ export default function App() {
         return 'Pop-up login Google diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba lagi.';
       }
       if (code === 'auth/unauthorized-domain') {
-        return `Domain "${window.location.hostname}" belum terdaftar di Authorized Domains Firebase Console (project ${FIREBASE_PROJECT_ID}). Login Admin lewat tautan preview AI Studio (ais-pre-...) atau tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`;
+        return `Domain "${window.location.hostname}" belum terdaftar di Authorized Domains Firebase Console (project ${FIREBASE_PROJECT_ID}). Gunakan Sandi Khusus Admin atau login Google lewat tautan preview AI Studio.`;
       }
       return err instanceof Error ? err.message : 'Gagal verifikasi akun Admin Google.';
+    }
+  };
+
+  const handleUpgradeWithAdminPasscode = async (
+    password: string,
+    isSetup: boolean
+  ): Promise<string | null> => {
+    try {
+      const result = await authenticateAdminPasscode(!isSetup, password);
+      setAuthSource(result.source);
+      setUserRole('admin');
+      setActiveView('dashboard');
+      setAuthToken(result.token);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Sandi khusus Admin tidak valid.';
     }
   };
 
@@ -376,6 +441,7 @@ export default function App() {
     setCloudUpdatedAt('');
     lastSyncedGasRef.current = null;
     autoSeededCloudRef.current = false;
+    serverUpdatedAtRef.current = 0;
     setSurveyData([]);
     setPrecomputedAnalysis(null);
     setPrecomputedFeedback([]);
@@ -411,17 +477,21 @@ export default function App() {
   const handleSaveSettings = async (
     next: AppSettings
   ): Promise<{ serverSynced: boolean; cloudSynced: boolean; message?: string }> => {
-    if (userRole !== 'admin' || !firebaseUser) {
+    if (userRole !== 'admin') {
       return {
         serverSynced: false,
         cloudSynced: false,
-        message: 'Hanya Admin yang dapat mengubah dan mempublikasikan URL GAS pusat.',
+        message: 'Hanya Admin yang dapat mengubah dan mempublikasikan pengaturan portal.',
       };
     }
 
-    await saveCloudPortalConfig(next, firebaseUser.uid);
-    setCloudSynced(true);
-    setCloudUpdatedAt(new Date().toISOString());
+    let cloudOk = false;
+    if (firebaseUser) {
+      await saveCloudPortalConfig(next, firebaseUser.uid);
+      cloudOk = true;
+      setCloudSynced(true);
+      setCloudUpdatedAt(new Date().toISOString());
+    }
 
     setSettings(next);
     saveSettings(next);
@@ -429,16 +499,44 @@ export default function App() {
     void syncLiveFromGas(next.gasUrl);
 
     let serverOk = false;
+    let serverMessage: string | undefined;
     if (authToken && authSource !== 'static' && authSource !== 'firebase') {
       const srv = await saveServerSettings(authToken, next);
       serverOk = srv.serverSynced;
+      if (srv.serverSynced) {
+        serverUpdatedAtRef.current = Date.now();
+      } else {
+        serverMessage = srv.message;
+      }
     }
 
-    return { serverSynced: serverOk, cloudSynced: true };
+    return {
+      serverSynced: serverOk,
+      cloudSynced: cloudOk,
+      message: !cloudOk && !serverOk ? serverMessage : undefined,
+    };
   };
 
+  const isViewPermitted = useCallback(
+    (view: NavView): boolean => {
+      if (userRole === 'admin' || view === 'settings') return true;
+      return effectiveAllowedViews.includes(view as UserVisibleView);
+    },
+    [userRole, effectiveAllowedViews]
+  );
+
+  const safeActiveView: NavView = isViewPermitted(activeView) ? activeView : userHomeView;
+
+  useEffect(() => {
+    if (!authToken) return;
+    if (!isViewPermitted(activeView)) {
+      setActiveView(userHomeView);
+    }
+  }, [authToken, activeView, isViewPermitted, userHomeView]);
+
   const handleNavigate = (view: NavView) => {
-    setActiveView(view);
+    const nextView = isViewPermitted(view) ? view : userHomeView;
+    setActiveView(nextView);
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -464,16 +562,16 @@ export default function App() {
   }, [cloudArchive, localArchive]);
 
   const breadcrumbLabel = useMemo(() => {
-    if (activeView === 'dashboard') return 'Dashboard Utama';
-    if (activeView === 'layanan-survey') return 'Rekapan Kepuasan Layanan (Jawaban Formulir 2)';
-    if (activeView === 'archive') return 'Arsip & Riwayat Dokumen';
-    if (activeView === 'settings') return 'Pengaturan Backend';
-    const item = FORM_BY_CODE[activeView];
-    return item ? `${item.category} / ${item.code}` : activeView;
-  }, [activeView]);
+    if (safeActiveView === 'dashboard') return 'Dashboard Utama';
+    if (safeActiveView === 'layanan-survey') return 'Rekapan Kepuasan Layanan (Jawaban Formulir 2)';
+    if (safeActiveView === 'archive') return 'Arsip & Riwayat Dokumen';
+    if (safeActiveView === 'settings') return userRole === 'admin' ? 'Pengaturan Backend' : 'Status & Role';
+    const item = FORM_BY_CODE[safeActiveView];
+    return item ? `${item.category} / ${item.code}` : safeActiveView;
+  }, [safeActiveView, userRole]);
 
   const renderActiveView = () => {
-    if (activeView === 'dashboard') {
+    if (safeActiveView === 'dashboard') {
       return (
         <DashboardView
           settings={settings}
@@ -491,7 +589,7 @@ export default function App() {
       );
     }
 
-    if (activeView === 'layanan-survey') {
+    if (safeActiveView === 'layanan-survey') {
       return (
         <LayananSurveyRecapView
           settings={settings}
@@ -504,7 +602,7 @@ export default function App() {
       );
     }
 
-    if (activeView === 'archive') {
+    if (safeActiveView === 'archive') {
       return (
         <ArchiveView
           settings={settings}
@@ -516,7 +614,7 @@ export default function App() {
       );
     }
 
-    if (activeView === 'settings') {
+    if (safeActiveView === 'settings') {
       return (
         <SettingsView
           settings={settings}
@@ -528,15 +626,16 @@ export default function App() {
           cloudSynced={cloudSynced}
           cloudUpdatedAt={cloudUpdatedAt}
           onUpgradeToAdmin={handleUpgradeToAdmin}
+          onUpgradeWithPasscode={handleUpgradeWithAdminPasscode}
         />
       );
     }
 
     // 6 Standard Checklist Supervision Forms (04.03, 04.07, 04.08, 04.09, 04.10, 04.11)
-    if (CHECKLIST_FORM_CONFIGS[activeView as FormCode]) {
+    if (CHECKLIST_FORM_CONFIGS[safeActiveView as FormCode]) {
       return (
         <ChecklistSupervisionForm
-          formCode={activeView as FormCode}
+          formCode={safeActiveView as FormCode}
           settings={settings}
           onNavigate={handleNavigate}
           onArchiveUpdated={refreshLocalArchive}
@@ -544,7 +643,7 @@ export default function App() {
       );
     }
 
-    switch (activeView) {
+    switch (safeActiveView) {
       case 'AIS-FRM-QLA.04.01':
         return (
           <Form0401
@@ -657,8 +756,10 @@ export default function App() {
 
       {/* === LEFT SIDEBAR NAVIGATION === */}
       <SidebarNav
-        activeView={activeView}
+        activeView={safeActiveView}
         userRole={userRole}
+        allowedViews={effectiveAllowedViews}
+        homeView={userRole === 'admin' ? 'dashboard' : userHomeView}
         logoUrl={settings.logoUrl}
         archiveCount={mergedArchive.length}
         mobileOpen={sidebarOpen}
@@ -708,7 +809,7 @@ export default function App() {
             {userRole === 'admin' ? (
               <span
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#065F46] bg-emerald-50 border border-emerald-200 rounded-md"
-                title={firebaseUser?.email || 'Admin'}
+                title={firebaseUser?.email || 'Admin (Sandi Khusus)'}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Admin</span>
@@ -723,13 +824,15 @@ export default function App() {
                 <span>Role: User</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => handleNavigate('AIS-FRM-QLA.04.16')}
-              className="px-3 py-1.5 text-xs font-semibold text-[#065F46] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Kuadran IPA
-            </button>
+            {isViewPermitted('AIS-FRM-QLA.04.16') && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('AIS-FRM-QLA.04.16')}
+                className="px-3 py-1.5 text-xs font-semibold text-[#065F46] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Kuadran IPA
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLockSession}

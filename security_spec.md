@@ -3,7 +3,7 @@
 ## 1. Data Invariants
 1. `portalConfig/main` can ONLY be created or updated by a verified Admin (`stafsdm.alandalus@gmail.com` with `email_verified == true`, or a verified user whose UID exists in `/admins/{uid}`).
 2. Regular Users (and unauthenticated clients) can ONLY `get` the single document `/portalConfig/main` (which stores no PII — only the shared GAS URL and school parameters) and are blocked from `list`, `create`, `update`, or `delete`.
-3. Every write to `/portalConfig/main` must include exact required keys (`gasUrl`, `totalSantriAktif`, `logoUrl`, `tahunPelajaranDefault`, `namaUnitDefault`, `updatedByUid`, `updatedAt`), validate `updatedByUid == request.auth.uid`, enforce `updatedAt == request.time`, and enforce the `script.google.com` / `script.googleusercontent.com` HTTPS pattern on `gasUrl`.
+3. Every write to `/portalConfig/main` must include exact required keys (`gasUrl`, `totalSantriAktif`, `logoUrl`, `tahunPelajaranDefault`, `namaUnitDefault`, `updatedByUid`, `updatedAt`) with optional `userAllowedViews` strictly validated as a bounded list (1–19 items) of allowlisted view keys, validate `updatedByUid == request.auth.uid`, enforce `updatedAt == request.time`, and enforce the `script.google.com` / `script.googleusercontent.com` HTTPS pattern on `gasUrl`.
 4. `/admins/{adminId}` can ONLY be listed, created, or deleted by an existing Admin (and users may `get` only their own `/admins/{request.auth.uid}` doc to verify their own role), preventing self-escalation.
 
 ## 2. Dirty Dozen Payloads (Must Return PERMISSION_DENIED)

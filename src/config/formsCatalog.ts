@@ -1,4 +1,4 @@
-import { FormCatalogItem, FormCode } from '../types/sipm';
+import { FormCatalogItem, FormCode, UserVisibleView } from '../types/sipm';
 
 export const DEFAULT_LOGO_URL =
   'https://lh3.googleusercontent.com/d/12Iqr7Uz9_ehuHyAnklx3m6wmUzHYcytW';
@@ -177,6 +177,43 @@ export const FORM_BY_CODE: Record<FormCode, FormCatalogItem> = FORMS_CATALOG.red
   },
   {} as Record<FormCode, FormCatalogItem>
 );
+
+export const ALL_FORM_CODES: FormCode[] = FORMS_CATALOG.map((f) => f.code);
+
+export const SUPERVISION_FORM_CODES: FormCode[] = FORMS_CATALOG.filter(
+  (f) => f.category === 'Supervisi & Pemantauan'
+).map((f) => f.code);
+
+export const INPUT_ONLY_FORM_CODES: FormCode[] = ALL_FORM_CODES.filter(
+  (code) => code !== 'AIS-FRM-QLA.04.16'
+);
+
+export const ALL_USER_VISIBLE_VIEWS: UserVisibleView[] = [
+  'dashboard',
+  'layanan-survey',
+  ...ALL_FORM_CODES,
+  'archive',
+];
+
+export const DEFAULT_USER_ALLOWED_VIEWS: UserVisibleView[] = [...SUPERVISION_FORM_CODES];
+
+const USER_VISIBLE_VIEW_SET = new Set<string>(ALL_USER_VISIBLE_VIEWS);
+
+export function sanitizeUserAllowedViews(raw: unknown): UserVisibleView[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_USER_ALLOWED_VIEWS];
+  const deduped: UserVisibleView[] = [];
+  for (const item of raw) {
+    if (
+      typeof item === 'string' &&
+      USER_VISIBLE_VIEW_SET.has(item) &&
+      !deduped.includes(item as UserVisibleView)
+    ) {
+      deduped.push(item as UserVisibleView);
+    }
+    if (deduped.length >= ALL_USER_VISIBLE_VIEWS.length) break;
+  }
+  return deduped.length > 0 ? deduped : [...DEFAULT_USER_ALLOWED_VIEWS];
+}
 
 // === CHECKLIST SUPERVISION RUBRICS (04.03, 04.07, 04.08, 04.09, 04.10, 04.11) ===
 export interface ChecklistFormConfig {

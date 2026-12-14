@@ -60,6 +60,34 @@ service cloud.firestore {
         );
     }
 
+    function isValidUserAllowedViews(views) {
+      return views is list &&
+        views.size() >= 1 &&
+        views.size() <= 19 &&
+        views[0] is string &&
+        views.hasOnly([
+          'dashboard',
+          'layanan-survey',
+          'archive',
+          'AIS-FRM-QLA.04.01',
+          'AIS-FRM-QLA.04.02',
+          'AIS-FRM-QLA.04.03',
+          'AIS-FRM-QLA.04.04',
+          'AIS-FRM-QLA.04.05',
+          'AIS-FRM-QLA.04.06',
+          'AIS-FRM-QLA.04.07',
+          'AIS-FRM-QLA.04.08',
+          'AIS-FRM-QLA.04.09',
+          'AIS-FRM-QLA.04.10',
+          'AIS-FRM-QLA.04.11',
+          'AIS-FRM-QLA.04.12',
+          'AIS-FRM-QLA.04.13',
+          'AIS-FRM-QLA.04.14',
+          'AIS-FRM-QLA.04.15',
+          'AIS-FRM-QLA.04.16'
+        ]);
+    }
+
     function isValidPortalConfig(data) {
       return data.keys().hasAll([
           'gasUrl',
@@ -76,6 +104,7 @@ service cloud.firestore {
           'logoUrl',
           'tahunPelajaranDefault',
           'namaUnitDefault',
+          'userAllowedViews',
           'updatedByUid',
           'updatedAt'
         ]) &&
@@ -90,6 +119,7 @@ service cloud.firestore {
         data.namaUnitDefault is string &&
         data.namaUnitDefault.size() >= 1 &&
         data.namaUnitDefault.size() <= 160 &&
+        (!('userAllowedViews' in data) || isValidUserAllowedViews(data.userAllowedViews)) &&
         data.updatedByUid is string &&
         data.updatedByUid.size() >= 1 &&
         data.updatedByUid.size() <= 128 &&
@@ -133,6 +163,7 @@ service cloud.firestore {
           'logoUrl',
           'tahunPelajaranDefault',
           'namaUnitDefault',
+          'userAllowedViews',
           'updatedByUid',
           'updatedAt'
         ]);

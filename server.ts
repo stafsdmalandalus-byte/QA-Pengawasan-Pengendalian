@@ -26,8 +26,14 @@ interface ClaimedAuthRecord {
   updatedAt: string;
 }
 
+interface AuthStoreFile {
+  user?: ClaimedAuthRecord;
+  admin?: ClaimedAuthRecord;
+}
+
 interface SessionPayload {
   sub: string;
+  role: 'admin' | 'user';
   jti: string;
   iat: number;
   exp: number;
@@ -44,64 +50,159 @@ function getEnvPasscode(): string {
   return process.env.SIPM_ACCESS_PASSWORD?.trim() || '';
 }
 
-let memoryClaimedRecord: ClaimedAuthRecord | null = null;
+function getEnvAdminPasscode(): string {
+  return process.env.SIPM_ADMIN_PASSWORD?.trim() || '';
+}
+
+let memoryAuthStore: AuthStoreFile | null = null;
 const TMP_AUTH_STORE_PATH = '/tmp/.sipm-auth.json';
 
-function readRecordFromPath(filePath: string): ClaimedAuthRecord | null {
+function parseClaimedRecord(raw: unknown): ClaimedAuthRecord | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Partial<ClaimedAuthRecord>;
+  if (
+    typeof candidate.salt === 'string' &&
+    typeof candidate.hash === 'string' &&
+    candidate.salt.length > 0 &&
+    candidate.hash.length > 0
+  ) {
+    return {
+      salt: candidate.salt,
+      hash: candidate.hash,
+      updatedAt:
+        typeof candidate.updatedAt === 'string'
+          ? candidate.updatedAt
+          : new Date().toISOString(),
+    };
+  }
+  return undefined;
+}
+
+function readAuthStoreFromPath(filePath: string): AuthStoreFile | null {
   try {
     if (!fs.existsSync(filePath)) return null;
     const raw = fs.readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<ClaimedAuthRecord>;
-    if (
-      typeof parsed.salt === 'string' &&
-      typeof parsed.hash === 'string' &&
-      parsed.salt.length > 0 &&
-      parsed.hash.length > 0
-    ) {
-      return {
-        salt: parsed.salt,
-        hash: parsed.hash,
-        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
-      };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    // Backwards-compatible support for legacy single-record .sipm-auth.json
+    const legacyUser = parseClaimedRecord(parsed);
+    if (legacyUser) {
+      return { user: legacyUser };
     }
-    return null;
+
+    const user = parseClaimedRecord(parsed.user);
+    const admin = parseClaimedRecord(parsed.admin);
+    if (!user && !admin) return null;
+    return { user, admin };
   } catch {
     return null;
   }
 }
 
-function loadClaimedRecord(): ClaimedAuthRecord | null {
-  if (memoryClaimedRecord) return memoryClaimedRecord;
-  const fromWorkspace = readRecordFromPath(AUTH_STORE_PATH);
+function loadAuthStore(): AuthStoreFile {
+  if (memoryAuthStore) return memoryAuthStore;
+  const fromWorkspace = readAuthStoreFromPath(AUTH_STORE_PATH);
   if (fromWorkspace) {
-    memoryClaimedRecord = fromWorkspace;
+    memoryAuthStore = fromWorkspace;
     return fromWorkspace;
   }
-  const fromTmp = readRecordFromPath(TMP_AUTH_STORE_PATH);
+  const fromTmp = readAuthStoreFromPath(TMP_AUTH_STORE_PATH);
   if (fromTmp) {
-    memoryClaimedRecord = fromTmp;
+    memoryAuthStore = fromTmp;
     return fromTmp;
   }
-  return null;
+  return {};
 }
 
-function saveClaimedRecord(record: ClaimedAuthRecord): void {
-  memoryClaimedRecord = record;
+function loadClaimedRecord(): ClaimedAuthRecord | null {
+  return loadAuthStore().user || null;
+}
+
+function loadClaimedAdminRecord(): ClaimedAuthRecord | null {
+  return loadAuthStore().admin || null;
+}
+
+function saveAuthStore(next: AuthStoreFile): void {
+  memoryAuthStore = next;
   try {
-    fs.writeFileSync(AUTH_STORE_PATH, JSON.stringify(record, null, 2), {
+    fs.writeFileSync(AUTH_STORE_PATH, JSON.stringify(next, null, 2), {
       encoding: 'utf8',
       mode: 0o600,
     });
   } catch {
     try {
-      fs.writeFileSync(TMP_AUTH_STORE_PATH, JSON.stringify(record, null, 2), {
+      fs.writeFileSync(TMP_AUTH_STORE_PATH, JSON.stringify(next, null, 2), {
         encoding: 'utf8',
         mode: 0o600,
       });
     } catch {
-      // Keep in-memory record if filesystem is read-only
+      // Keep in-memory store if filesystem is read-only
     }
   }
+}
+
+function saveClaimedRecord(record: ClaimedAuthRecord): void {
+  const current = loadAuthStore();
+  saveAuthStore({ ...current, user: record });
+}
+
+function saveClaimedAdminRecord(record: ClaimedAuthRecord): void {
+  const current = loadAuthStore();
+  saveAuthStore({ ...current, admin: record });
+}
+
+const VALID_USER_VISIBLE_VIEWS = [
+  'dashboard',
+  'layanan-survey',
+  'archive',
+  'AIS-FRM-QLA.04.01',
+  'AIS-FRM-QLA.04.02',
+  'AIS-FRM-QLA.04.03',
+  'AIS-FRM-QLA.04.04',
+  'AIS-FRM-QLA.04.05',
+  'AIS-FRM-QLA.04.06',
+  'AIS-FRM-QLA.04.07',
+  'AIS-FRM-QLA.04.08',
+  'AIS-FRM-QLA.04.09',
+  'AIS-FRM-QLA.04.10',
+  'AIS-FRM-QLA.04.11',
+  'AIS-FRM-QLA.04.12',
+  'AIS-FRM-QLA.04.13',
+  'AIS-FRM-QLA.04.14',
+  'AIS-FRM-QLA.04.15',
+  'AIS-FRM-QLA.04.16',
+] as const;
+
+const VALID_USER_VISIBLE_VIEW_SET = new Set<string>(VALID_USER_VISIBLE_VIEWS);
+
+const DEFAULT_SERVER_USER_VIEWS = [
+  'AIS-FRM-QLA.04.03',
+  'AIS-FRM-QLA.04.04',
+  'AIS-FRM-QLA.04.05',
+  'AIS-FRM-QLA.04.06',
+  'AIS-FRM-QLA.04.07',
+  'AIS-FRM-QLA.04.08',
+  'AIS-FRM-QLA.04.09',
+  'AIS-FRM-QLA.04.10',
+  'AIS-FRM-QLA.04.11',
+  'AIS-FRM-QLA.04.12',
+];
+
+function sanitizeServerAllowedViews(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_SERVER_USER_VIEWS];
+  const deduped: string[] = [];
+  for (const item of raw) {
+    if (
+      typeof item === 'string' &&
+      VALID_USER_VISIBLE_VIEW_SET.has(item) &&
+      !deduped.includes(item)
+    ) {
+      deduped.push(item);
+    }
+    if (deduped.length >= VALID_USER_VISIBLE_VIEWS.length) break;
+  }
+  return deduped.length > 0 ? deduped : [...DEFAULT_SERVER_USER_VIEWS];
 }
 
 interface SharedSettingsRecord {
@@ -110,6 +211,7 @@ interface SharedSettingsRecord {
   logoUrl: string;
   tahunPelajaranDefault: string;
   namaUnitDefault: string;
+  userAllowedViews: string[];
   updatedAt: string;
 }
 
@@ -166,6 +268,7 @@ function normalizeSettingsRecord(input: Partial<SharedSettingsRecord>): SharedSe
       typeof input.namaUnitDefault === 'string' && input.namaUnitDefault.trim()
         ? input.namaUnitDefault.trim().slice(0, 160)
         : 'Pesantren Islam Internasional Al-Andalus',
+    userAllowedViews: sanitizeServerAllowedViews(input.userAllowedViews),
     updatedAt: typeof input.updatedAt === 'string' ? input.updatedAt : '',
   };
 }
@@ -266,10 +369,39 @@ function verifySubmittedPassword(submitted: string): {
   };
 }
 
-function signSessionToken(): string {
+function verifySubmittedAdminPassword(submitted: string): {
+  valid: boolean;
+  configured: boolean;
+  source: 'env' | 'claimed' | 'unconfigured';
+} {
+  const envAdminPass = getEnvAdminPasscode();
+  if (envAdminPass) {
+    return {
+      valid: verifyEnvPassword(submitted, envAdminPass),
+      configured: true,
+      source: 'env',
+    };
+  }
+  const claimedAdmin = loadClaimedAdminRecord();
+  if (claimedAdmin) {
+    return {
+      valid: verifyScryptPassword(submitted, claimedAdmin),
+      configured: true,
+      source: 'claimed',
+    };
+  }
+  return {
+    valid: false,
+    configured: false,
+    source: 'unconfigured',
+  };
+}
+
+function signSessionToken(role: 'admin' | 'user'): string {
   const now = Date.now();
   const payload: SessionPayload = {
-    sub: 'sipm-admin',
+    sub: role === 'admin' ? 'sipm-admin' : 'sipm-user',
+    role,
     jti: crypto.randomBytes(16).toString('hex'),
     iat: now,
     exp: now + SESSION_TTL_MS,
@@ -303,7 +435,12 @@ function verifySessionToken(token: string): SessionPayload | null {
     const payload = JSON.parse(
       Buffer.from(encodedPayload, 'base64url').toString('utf8')
     ) as SessionPayload;
-    if (!payload.jti || !payload.exp || Date.now() > payload.exp) {
+    if (
+      !payload.jti ||
+      !payload.exp ||
+      Date.now() > payload.exp ||
+      (payload.role !== 'admin' && payload.role !== 'user')
+    ) {
       return null;
     }
     if (revokedJtis.has(payload.jti)) {
@@ -330,6 +467,19 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
   }
   req.session = session;
   next();
+}
+
+function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  requireAuth(req, res, () => {
+    if (req.session?.role !== 'admin') {
+      res.status(403).json({
+        status: 'error',
+        message: 'Hanya Admin yang diizinkan melakukan tindakan ini.',
+      });
+      return;
+    }
+    next();
+  });
 }
 
 function getClientIp(req: Request): string {
@@ -371,6 +521,12 @@ async function startServer() {
     const claimed = loadClaimedRecord();
     const configured = Boolean(envPass || claimed);
     const source = envPass ? 'env' : claimed ? 'claimed' : 'unconfigured';
+
+    const envAdminPass = getEnvAdminPasscode();
+    const claimedAdmin = loadClaimedAdminRecord();
+    const adminConfigured = Boolean(envAdminPass || claimedAdmin);
+    const adminSource = envAdminPass ? 'env' : claimedAdmin ? 'claimed' : 'unconfigured';
+
     const token = extractBearerToken(req);
     const session = token ? verifySessionToken(token) : null;
 
@@ -379,7 +535,10 @@ async function startServer() {
       data: {
         configured,
         source,
+        adminConfigured,
+        adminSource,
         authenticated: Boolean(session),
+        role: session?.role || null,
       },
     });
   });
@@ -406,13 +565,14 @@ async function startServer() {
 
     const record = hashPasswordScrypt(password);
     saveClaimedRecord(record);
-    const token = signSessionToken();
+    const token = signSessionToken('user');
 
     res.json({
       status: 'success',
       data: {
         token,
         source: 'claimed',
+        role: 'user',
       },
     });
   });
@@ -456,17 +616,137 @@ async function startServer() {
     }
 
     failedAttemptsByIp.delete(ip);
-    const token = signSessionToken();
+    const token = signSessionToken('user');
     res.json({
       status: 'success',
       data: {
         token,
         source: check.source,
+        role: 'user',
       },
     });
   });
 
-  app.post('/api/auth/change-password', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/auth/admin/setup', (req: Request, res: Response) => {
+    const envAdminPass = getEnvAdminPasscode();
+    const existingClaimedAdmin = loadClaimedAdminRecord();
+    if (envAdminPass || existingClaimedAdmin) {
+      res.status(409).json({
+        status: 'error',
+        message: 'Sandi khusus Admin sudah pernah diatur. Silakan masuk dengan sandi Admin yang ada.',
+      });
+      return;
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Sandi khusus Admin harus terdiri dari 6 hingga 128 karakter.',
+      });
+      return;
+    }
+
+    const record = hashPasswordScrypt(password);
+    saveClaimedAdminRecord(record);
+    const token = signSessionToken('admin');
+
+    res.json({
+      status: 'success',
+      data: {
+        token,
+        source: 'claimed',
+        role: 'admin',
+      },
+    });
+  });
+
+  app.post('/api/auth/admin/login', (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(ip);
+    if (!limit.allowed) {
+      res.status(429).json({
+        status: 'error',
+        message: `Terlalu banyak percobaan login gagal. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      });
+      return;
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!password) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Masukkan sandi khusus Admin terlebih dahulu.',
+      });
+      return;
+    }
+
+    const check = verifySubmittedAdminPassword(password);
+    if (!check.configured) {
+      res.status(409).json({
+        status: 'error',
+        message: 'Sandi khusus Admin belum diatur.',
+      });
+      return;
+    }
+
+    if (!check.valid) {
+      recordFailedAttempt(ip);
+      res.status(401).json({
+        status: 'error',
+        message: 'Sandi khusus Admin salah.',
+      });
+      return;
+    }
+
+    failedAttemptsByIp.delete(ip);
+    const token = signSessionToken('admin');
+    res.json({
+      status: 'success',
+      data: {
+        token,
+        source: check.source,
+        role: 'admin',
+      },
+    });
+  });
+
+  app.post('/api/auth/admin/change-password', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+    if (getEnvAdminPasscode()) {
+      res.status(400).json({
+        status: 'error',
+        message:
+          'Sandi khusus Admin sedang dikelola melalui variabel lingkungan SIPM_ADMIN_PASSWORD. Ubah langsung melalui panel Secrets.',
+      });
+      return;
+    }
+
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!currentPassword || newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Masukkan sandi Admin saat ini dan sandi baru minimal 6 karakter.',
+      });
+      return;
+    }
+
+    const claimedAdmin = loadClaimedAdminRecord();
+    if (!claimedAdmin || !verifyScryptPassword(currentPassword, claimedAdmin)) {
+      res.status(401).json({
+        status: 'error',
+        message: 'Sandi Admin saat ini tidak cocok.',
+      });
+      return;
+    }
+
+    saveClaimedAdminRecord(hashPasswordScrypt(newPassword));
+    res.json({ status: 'success', data: { updated: true } });
+  });
+
+  app.post('/api/auth/change-password', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
     if (getEnvPasscode()) {
       res.status(400).json({
         status: 'error',
@@ -518,7 +798,7 @@ async function startServer() {
     });
   });
 
-  app.put('/api/settings', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  app.put('/api/settings', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
     const body = (req.body || {}) as Partial<SharedSettingsRecord>;
     const gasUrl = typeof body.gasUrl === 'string' ? body.gasUrl.trim() : '';
     if (!isValidGasUrl(gasUrl)) {

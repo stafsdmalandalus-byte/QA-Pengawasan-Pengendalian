@@ -1,4 +1,9 @@
-import { DEFAULT_LOGO_URL, SURVEY_STATEMENTS } from '../config/formsCatalog';
+import {
+  DEFAULT_LOGO_URL,
+  DEFAULT_USER_ALLOWED_VIEWS,
+  sanitizeUserAllowedViews,
+  SURVEY_STATEMENTS,
+} from '../config/formsCatalog';
 import {
   buildAspectSummaries,
   getLayananPredikat,
@@ -36,6 +41,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   logoUrl: DEFAULT_LOGO_URL,
   tahunPelajaranDefault: '2026/2027',
   namaUnitDefault: 'Pesantren Islam Internasional Al-Andalus',
+  userAllowedViews: DEFAULT_USER_ALLOWED_VIEWS,
 };
 
 export function isAllowedGasUrl(raw: string): boolean {
@@ -67,6 +73,7 @@ export function loadSettings(): AppSettings {
         Number(parsed.totalSantriAktif) > 0
           ? Number(parsed.totalSantriAktif)
           : DEFAULT_SETTINGS.totalSantriAktif,
+      userAllowedViews: sanitizeUserAllowedViews(parsed.userAllowedViews),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -79,7 +86,7 @@ export function saveSettings(settings: AppSettings): void {
 
 export async function fetchServerSettings(
   authToken: string
-): Promise<Partial<AppSettings> | null> {
+): Promise<(Partial<AppSettings> & { updatedAt?: string }) | null> {
   try {
     const res = await fetch('/api/settings', {
       headers: {
@@ -92,7 +99,7 @@ export async function fetchServerSettings(
     }
     const json = (await res.json()) as {
       status?: string;
-      data?: Partial<AppSettings>;
+      data?: Partial<AppSettings> & { updatedAt?: string };
     };
     if (json.status === 'success' && json.data) {
       return json.data;

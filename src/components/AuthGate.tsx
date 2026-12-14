@@ -3,6 +3,7 @@ import { signInWithPopup, signOut, User } from 'firebase/auth';
 import { Copy, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, UserCheck } from 'lucide-react';
 import { auth, FIREBASE_PROJECT_ID, googleProvider } from '../firebase';
 import {
+  authenticateAdminPasscode,
   authenticatePortal,
   AuthMode,
   AuthSource,
@@ -27,10 +28,15 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
   const [checking, setChecking] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>('server');
   const [configured, setConfigured] = useState(true);
+  const [adminConfigured, setAdminConfigured] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [nonAdminGoogleUser, setNonAdminGoogleUser] = useState<User | null>(null);
   const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
@@ -44,6 +50,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
       if (!cancelled) {
         setAuthMode(env.mode);
         setConfigured(env.configured);
+        setAdminConfigured(env.adminConfigured);
         setChecking(false);
       }
     }
@@ -85,6 +92,49 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleAdminPasscodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setUnauthorizedDomain(null);
+    setNonAdminGoogleUser(null);
+
+    if (authMode !== 'server') {
+      setError('Mode statis tidak mendukung sandi khusus Admin. Silakan masuk dengan Akun Google Admin.');
+      return;
+    }
+
+    if (!adminConfigured) {
+      if (adminPassword.length < 6) {
+        setError('Sandi khusus Admin minimal terdiri dari 6 karakter.');
+        return;
+      }
+      if (adminPassword !== adminConfirmPassword) {
+        setError('Konfirmasi sandi khusus Admin tidak sama.');
+        return;
+      }
+    } else if (!adminPassword) {
+      setError('Masukkan sandi khusus Admin terlebih dahulu.');
+      return;
+    }
+
+    setAdminSubmitting(true);
+    try {
+      const result = await authenticateAdminPasscode(adminConfigured, adminPassword);
+      setAdminPassword('');
+      setAdminConfirmPassword('');
+      setAdminConfigured(true);
+      onAuthenticated(result.token, result.source, 'admin', null);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memverifikasi sandi khusus Admin.'
+      );
+    } finally {
+      setAdminSubmitting(false);
     }
   };
 
@@ -218,7 +268,7 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600 leading-relaxed">
               {configured ? (
                 <span>
-                  Masukkan password portal untuk melihat dashboard, mengisi 16 formulir mutu, dan mengakses data Google Sheets yang telah ditanam Admin.
+                  Masukkan password portal untuk mengisi formulir mutu &amp; supervisi sesuai akses menu yang ditetapkan Admin.
                 </span>
               ) : (
                 <span>
@@ -299,7 +349,8 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
         ) : (
           <div className="space-y-4">
             <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-950 leading-relaxed">
-              <strong>Akses Khusus Admin:</strong> Masuk menggunakan akun Google Admin ({BOOTSTRAPPED_ADMIN_EMAIL} atau akun yang didaftarkan Admin) untuk menanam URL Google Apps Script pusat agar otomatis terbaca oleh semua User di seluruh perangkat.
+              <strong>Akses Admin:</strong> Admin lain dapat langsung masuk menggunakan{' '}
+              <strong>Sandi Khusus Admin</strong> tanpa perlu akun Google/Firebase, atau masuk dengan akun Google utama ({BOOTSTRAPPED_ADMIN_EMAIL}).
             </div>
 
             {error && (
@@ -319,10 +370,10 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
                       </button>
                     </div>
                     <p className="leading-relaxed">
-                      <strong>Solusi 1 (Tanpa setting tambahan):</strong> Login Admin lewat link preview/share AI Studio (<span className="font-mono">ais-pre-...</span> / <span className="font-mono">ais-dev-...</span>) untuk menanam URL GAS. Setelah ditanam, semua <strong>User</strong> di URL ini otomatis terhubung.
+                      <strong>Alternatif tercepat:</strong> Gunakan <strong>Sandi Khusus Admin</strong> di bawah ini (tidak perlu domain Firebase Console).
                     </p>
                     <p className="leading-relaxed">
-                      <strong>Solusi 2 (Agar Admin bisa login di URL Deploy ini):</strong> Tambahkan domain di atas ke{' '}
+                      <strong>Atau untuk login Google di URL Deploy ini:</strong> Tambahkan domain di atas ke{' '}
                       <a
                         href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
                         target="_blank"
@@ -362,16 +413,104 @@ export function AuthGate({ logoUrl, onAuthenticated }: AuthGateProps) {
               </div>
             )}
 
+            {authMode === 'server' && (
+              <form onSubmit={handleAdminPasscodeSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {adminConfigured
+                      ? 'Sandi Khusus Admin (Tanpa Firebase)'
+                      : 'Buat Sandi Khusus Admin Pertama Kali'}
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      autoComplete={adminConfigured ? 'current-password' : 'new-password'}
+                      placeholder={
+                        adminConfigured
+                          ? 'Masukkan sandi khusus Admin...'
+                          : 'Tetapkan sandi khusus Admin (min. 6 karakter)...'
+                      }
+                      className="w-full pl-9 pr-10 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/25 focus:border-[#1E3A8A]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      aria-label={showAdminPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                    >
+                      {showAdminPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {!adminConfigured && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Konfirmasi Sandi Khusus Admin
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showAdminPassword ? 'text' : 'password'}
+                        value={adminConfirmPassword}
+                        onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                        autoComplete="new-password"
+                        placeholder="Ulangi sandi khusus Admin..."
+                        className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/25 focus:border-[#1E3A8A]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={adminSubmitting}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-[#065F46] hover:bg-[#064E3B] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                >
+                  {adminSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Memverifikasi Sandi Admin...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>
+                        {adminConfigured
+                          ? 'Masuk Admin dengan Sandi Khusus'
+                          : 'Simpan Sandi Admin & Masuk'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-slate-200" />
+              <span className="shrink mx-3 text-[11px] font-medium text-slate-400">
+                atau via Google Admin Utama
+              </span>
+              <div className="flex-grow border-t border-slate-200" />
+            </div>
+
             <button
               type="button"
               onClick={() => void handleAdminGoogleLogin()}
               disabled={googleSubmitting}
-              className="w-full inline-flex items-center justify-center gap-2.5 py-2.5 px-4 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#1E40AF] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2.5 py-2.5 px-4 text-xs font-semibold text-[#1E3A8A] bg-blue-50 hover:bg-blue-100 border border-blue-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
             >
               {googleSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Memverifikasi Akun Admin...</span>
+                  <span>Memverifikasi Akun Google...</span>
                 </>
               ) : (
                 <>

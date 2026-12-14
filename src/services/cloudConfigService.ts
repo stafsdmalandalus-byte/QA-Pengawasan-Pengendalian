@@ -12,7 +12,7 @@ import {
   setDoc,
   Timestamp,
 } from 'firebase/firestore';
-import { DEFAULT_LOGO_URL } from '../config/formsCatalog';
+import { DEFAULT_LOGO_URL, sanitizeUserAllowedViews } from '../config/formsCatalog';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { AdminRoleRecord, AppSettings } from '../types/sipm';
 import { isAllowedGasUrl } from './gasApi';
@@ -66,6 +66,7 @@ function parseCloudDoc(data: Record<string, unknown>): CloudPortalConfigResult {
       logoUrl: rawLogo || DEFAULT_LOGO_URL,
       tahunPelajaranDefault: rawTahun || '2026/2027',
       namaUnitDefault: rawUnit || 'Pesantren Islam Internasional Al-Andalus',
+      userAllowedViews: sanitizeUserAllowedViews(data.userAllowedViews),
     },
     updatedAt: updatedAtIso,
   };
@@ -135,6 +136,7 @@ export async function saveCloudPortalConfig(
     namaUnitDefault: (
       settings.namaUnitDefault.trim() || 'Pesantren Islam Internasional Al-Andalus'
     ).slice(0, 160),
+    userAllowedViews: sanitizeUserAllowedViews(settings.userAllowedViews),
     updatedByUid: adminUid,
     updatedAt: serverTimestamp(),
   };
